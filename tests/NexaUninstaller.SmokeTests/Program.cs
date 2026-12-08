@@ -1,0 +1,352 @@
+using System.IO;
+using System.Globalization;
+using Microsoft.Win32;
+using NexaUninstaller.Models;
+using NexaUninstaller.Services;
+using NexaUninstaller.Converters;
+
+var checks = new List<(string Name, Action Run)>
+{
+    ("Application discovery returns named, sorted entries", TestDiscovery),
+    ("Registered application icons parse and extract", TestApplicationIcon),
+    ("Quick uninstall selects only the registered quiet command", TestUninstallCommandSelection),
+    ("Automatic cleanup preference persists and defaults off", TestAutomaticCleanupSetting),
+    ("Forced cleanup restricts folders and uninstall records to the selected application", TestForcedCleanupGuards),
+    ("Leftover scanner restricts folder candidates to exact app-data children", TestFolderCandidateGuard),
+    ("Registry cleanup backs up, deletes, and restores a test key", TestRegistryBackupRoundTrip)
+};
+
+var failed = 0;
+foreach (var check in checks)
+{
+    try
+    {
+        check.Run();
+        Console.WriteLine($"PASS  {check.Name}");
+    }
+    catch (Exception exception)
+    {
+        failed++;
+        Console.Error.WriteLine($"FAIL  {check.Name}: {exception.Message}");
+    }
+}
+
+Console.WriteLine($"{checks.Count - failed}/{checks.Count} checks passed.");
+return failed == 0 ? 0 : 1;
+
+static void TestDiscovery()
+{
+    var applications = new ApplicationDiscoveryService().Discover();
+    if (applications.Any(application => string.IsNullOrWhiteSpace(application.Name)))
+    {
+        throw new InvalidOperationException("The inventory included a blank application name.");
+    }
+
+    var names = applications.Select(application => application.Name).ToArray();
+    if (!names.SequenceEqual(names.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)))
+    {
+        throw new InvalidOperationException("The inventory is not sorted by application name.");
+    }
+}
+
+static void TestApplicationIcon()
+{
+    var path = Path.Combine(Environment.SystemDirectory, "shell32.dll");
+    var parsed = ApplicationIconConverter.ParseLocation($"\"{path}\",-1");
+    if (!string.Equals(parsed.Path, path, StringComparison.OrdinalIgnoreCase) || parsed.Index != -1)
+    {
+        throw new InvalidOperationException("The registered icon path or resource index was parsed incorrectly.");
+    }
+
+    var converter = new ApplicationIconConverter();
+    var icon = converter.Convert($"\"{path}\",0", typeof(System.Windows.Media.Imaging.BitmapSource), null!,
+        CultureInfo.InvariantCulture);
+    if (icon is not System.Windows.Media.Imaging.BitmapSource)
+    {
+        throw new InvalidOperationException("The registered executable icon could not be extracted.");
+    }
+}
+
+static void TestUninstallCommandSelection()
+{
+    var application = new InstalledApplication
+    {
+        Name = "Nexa smoke test",
+        UninstallCommand = "standard-uninstall.exe /remove",
+        QuietUninstallCommand = "quiet-uninstall.exe /silent"
+    };
+
+    if (UninstallService.SelectCommand(application, UninstallMode.Standard) != application.UninstallCommand
+        || UninstallService.SelectCommand(application, UninstallMode.Quick) != application.QuietUninstallCommand)
+    {
+        throw new InvalidOperationException("The uninstall mode selected an unexpected registered command.");
+    }
+
+    try
+    {
+        UninstallService.SelectCommand(new InstalledApplication
+        {
+            Name = "No quiet command",
+            UninstallCommand = "standard-uninstall.exe /remove"
+        }, UninstallMode.Quick);
+    }
+    catch (InvalidOperationException exception) when (exception.Message.Contains("quiet", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    throw new InvalidOperationException("Quick uninstall accepted an application without a quiet command.");
+}
+
+static void TestAutomaticCleanupSetting()
+{
+    var temporaryRoot = Path.Combine(Path.GetTempPath(), $"NexaSettingsSmoke-{Guid.NewGuid():N}");
+    try
+    {
+        var settings = new SettingsService(temporaryRoot);
+        settings.Load();
+        if (settings.AutomaticCleanupEnabled)
+        {
+            throw new InvalidOperationException("Automatic cleanup should default to off.");
+        }
+
+        settings.SaveAutomaticCleanupEnabled(true);
+        var reloaded = new SettingsService(temporaryRoot);
+        reloaded.Load();
+        if (!reloaded.AutomaticCleanupEnabled)
+        {
+            throw new InvalidOperationException("The enabled automatic-cleanup preference was not persisted.");
+        }
+
+        reloaded.SaveAutomaticCleanupEnabled(false);
+        var disabled = new SettingsService(temporaryRoot);
+        disabled.Load();
+        if (disabled.AutomaticCleanupEnabled)
+        {
+            throw new InvalidOperationException("The disabled automatic-cleanup preference was not persisted.");
+        }
+
+        var settingsDirectory = Path.Combine(temporaryRoot, "NexaUninstaller");
+        Directory.CreateDirectory(settingsDirectory);
+        File.WriteAllText(Path.Combine(settingsDirectory, "settings.json"), "{");
+        var invalid = new SettingsService(temporaryRoot);
+        try
+        {
+            invalid.Load();
+            throw new InvalidOperationException("Invalid settings JSON should be reported.");
+        }
+        catch (InvalidDataException)
+        {
+            if (invalid.AutomaticCleanupEnabled)
+            {
+                throw new InvalidOperationException("Invalid settings must not enable automatic cleanup.");
+            }
+        }
+    }
+    finally
+    {
+        if (Directory.Exists(temporaryRoot))
+        {
+            Directory.Delete(temporaryRoot, recursive: true);
+        }
+    }
+}
+
+static void TestForcedCleanupGuards()
+{
+    var name = $"NexaSmoke-{Guid.NewGuid():N}";
+    var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
+    var uninstallSubKey = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{name}";
+    var backupRoot = Path.Combine(Path.GetTempPath(), $"NexaForcedCleanup-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(directory);
+
+    try
+    {
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var uninstallKey = baseKey.CreateSubKey(uninstallSubKey))
+        {
+            if (uninstallKey is null)
+            {
+                throw new InvalidOperationException("Could not create the isolated forced-cleanup test registration.");
+            }
+
+            uninstallKey.SetValue("DisplayName", name, RegistryValueKind.String);
+        }
+
+        var application = new InstalledApplication
+        {
+            Name = name,
+            InstallLocation = directory,
+            RegisteredHive = RegistryHive.CurrentUser,
+            RegisteredView = RegistryView.Registry64,
+            RegisteredUninstallSubKey = uninstallSubKey,
+            RegistryKeyPath = $"HKEY_CURRENT_USER\\{uninstallSubKey}"
+        };
+        var previewService = new LeftoverPreviewService();
+        var candidates = previewService.FindForcedRemovalCandidates(application);
+        var installCandidate = candidates.Single(candidate => candidate.IsRegisteredInstallLocation);
+        var registrationCandidate = candidates.Single(candidate => candidate.IsUninstallRegistration);
+
+        if (!previewService.IsSafeFolderCandidate(installCandidate, application)
+            || !previewService.IsSafeRegistryCandidate(registrationCandidate, application))
+        {
+            throw new InvalidOperationException("A valid application-owned candidate was rejected.");
+        }
+
+        var unrelatedRegistration = new CleanupCandidate
+        {
+            Type = "Registry key",
+            Location = "HKCU\\unrelated",
+            Evidence = "Invalid test candidate",
+            RegistryHive = RegistryHive.CurrentUser,
+            RegistryView = RegistryView.Registry64,
+            RegistrySubKey = @"SOFTWARE\Unrelated",
+            IsUninstallRegistration = true
+        };
+        var unrelatedFolder = new CleanupCandidate
+        {
+            Type = "Folder",
+            Location = Path.GetTempPath(),
+            Evidence = "Invalid test candidate",
+            FileSystemPath = Path.GetTempPath(),
+            IsRegisteredInstallLocation = true
+        };
+        if (previewService.IsSafeRegistryCandidate(unrelatedRegistration, application)
+            || previewService.IsSafeFolderCandidate(unrelatedFolder, application))
+        {
+            throw new InvalidOperationException("An unrelated forced-cleanup candidate passed validation.");
+        }
+
+        var backupService = new BackupService(backupRoot);
+        new CleanupService(backupService, previewService).Remove(registrationCandidate, application);
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var deletedKey = baseKey.OpenSubKey(uninstallSubKey))
+        {
+            if (deletedKey is not null)
+            {
+                throw new InvalidOperationException("The selected test uninstall registration still exists.");
+            }
+        }
+
+        backupService.Restore(backupService.GetBackups().Single());
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var restoredKey = baseKey.OpenSubKey(uninstallSubKey))
+        {
+            if (!Equals(restoredKey?.GetValue("DisplayName"), name))
+            {
+                throw new InvalidOperationException("The forced-cleanup registration backup was not restored.");
+            }
+        }
+    }
+    finally
+    {
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        {
+            baseKey.DeleteSubKeyTree(uninstallSubKey, throwOnMissingSubKey: false);
+        }
+
+        Directory.Delete(directory);
+        if (Directory.Exists(backupRoot))
+        {
+            Directory.Delete(backupRoot, recursive: true);
+        }
+    }
+}
+
+static void TestFolderCandidateGuard()
+{
+    var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    var name = $"NexaSmoke-{Guid.NewGuid():N}";
+    var directory = Path.Combine(root, name);
+    Directory.CreateDirectory(directory);
+
+    try
+    {
+        var application = new InstalledApplication { Name = name };
+        var candidate = new CleanupCandidate
+        {
+            Type = "Folder",
+            Location = directory,
+            Evidence = "Smoke-test fixture",
+            FileSystemPath = directory
+        };
+        var outsideCandidate = new CleanupCandidate
+        {
+            Type = "Folder",
+            Location = Path.GetTempPath(),
+            Evidence = "Smoke-test fixture",
+            FileSystemPath = Path.GetTempPath()
+        };
+        var service = new LeftoverPreviewService();
+        if (!service.IsSafeFolderCandidate(candidate, application)
+            || service.IsSafeFolderCandidate(outsideCandidate, application))
+        {
+            throw new InvalidOperationException("The folder safety guard returned an unexpected result.");
+        }
+    }
+    finally
+    {
+        Directory.Delete(directory);
+    }
+}
+
+static void TestRegistryBackupRoundTrip()
+{
+    var subKey = $@"SOFTWARE\NexaUninstallerSmoke-{Guid.NewGuid():N}";
+    var temporaryStorage = Path.Combine(Path.GetTempPath(), $"NexaUninstallerSmoke-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(temporaryStorage);
+
+    try
+    {
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var key = baseKey.CreateSubKey(subKey))
+        {
+            if (key is null)
+            {
+                throw new InvalidOperationException("Could not create an isolated test registry key.");
+            }
+
+            key.SetValue("SmokeValue", "Before cleanup", RegistryValueKind.String);
+        }
+
+        var candidate = new CleanupCandidate
+        {
+            Type = "Registry key",
+            Location = $"HKCU\\{subKey}",
+            Evidence = "Isolated smoke-test key",
+            RegistryHive = RegistryHive.CurrentUser,
+            RegistryView = RegistryView.Registry64,
+            RegistrySubKey = subKey
+        };
+
+        var backupService = new BackupService(temporaryStorage);
+        var backup = backupService.BackupAndDeleteRegistryKey(candidate, "Nexa smoke test");
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var deletedKey = baseKey.OpenSubKey(subKey))
+        {
+            if (deletedKey is not null)
+            {
+                throw new InvalidOperationException("The test key still exists after cleanup.");
+            }
+        }
+
+        backupService.Restore(backup);
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var restoredKey = baseKey.OpenSubKey(subKey))
+        {
+            if (!Equals(restoredKey?.GetValue("SmokeValue"), "Before cleanup"))
+            {
+                throw new InvalidOperationException("The original test value was not restored.");
+            }
+        }
+    }
+    finally
+    {
+        using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        {
+            baseKey.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
+        }
+
+        Directory.Delete(temporaryStorage, recursive: true);
+    }
+}

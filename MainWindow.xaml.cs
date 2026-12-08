@@ -1,0 +1,783 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using NexaUninstaller.Models;
+using NexaUninstaller.Services;
+
+namespace NexaUninstaller;
+
+public partial class MainWindow : Window
+{
+    private readonly ApplicationDiscoveryService _discoveryService = new();
+    private readonly UninstallService _uninstallService = new();
+    private readonly LeftoverPreviewService _leftoverPreviewService = new();
+    private readonly BackupService _backupService = new();
+    private readonly CleanupService _cleanupService;
+    private readonly HistoryService _historyService = new();
+    private readonly SettingsService _settingsService = new();
+    private readonly ObservableCollection<InstalledApplication> _visibleApplications = [];
+    private IReadOnlyList<InstalledApplication> _applications = [];
+    private IReadOnlyList<UninstallRecord> _history = [];
+    private bool _isUninstallRunning;
+    private bool _isLoadingSettings;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _cleanupService = new CleanupService(_backupService, _leftoverPreviewService);
+        AppGrid.ItemsSource = _visibleApplications;
+        LoadSettings();
+        LoadHistory();
+        RefreshApplications();
+    }
+
+    private void LoadSettings()
+    {
+        _isLoadingSettings = true;
+        try
+        {
+            _settingsService.Load();
+            AutoCleanupCheckBox.IsChecked = _settingsService.AutomaticCleanupEnabled;
+            UpdateAutomaticCleanupStatus();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AutoCleanupCheckBox.IsChecked = false;
+            AutoCleanupStatusText.Text = "Off — the saved preference could not be read.";
+            MessageBox.Show(this, $"Nexa could not read its settings. Automatic cleanup remains off.\n\n{exception.Message}",
+                "Settings error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+    }
+
+    private void AutoCleanupCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettings || !IsInitialized)
+        {
+            return;
+        }
+
+        var enabled = AutoCleanupCheckBox.IsChecked == true;
+        if (enabled
+            && MessageBox.Show(this,
+                "After a successful uninstall, Nexa will automatically process exact-name matches in supported application-data folders and direct Software registry keys without showing the candidate list. Folders go to the Recycle Bin and registry keys are backed up first. Exact-name matches may still include shared data. Enable this for future uninstall operations?",
+                "Enable automatic cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            RestoreAutomaticCleanupCheckbox();
+            return;
+        }
+
+        try
+        {
+            _settingsService.SaveAutomaticCleanupEnabled(enabled);
+            UpdateAutomaticCleanupStatus();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"The cleanup preference could not be saved.\n\n{exception.Message}",
+                "Settings error", MessageBoxButton.OK, MessageBoxImage.Error);
+            RestoreAutomaticCleanupCheckbox();
+        }
+    }
+
+    private void RestoreAutomaticCleanupCheckbox()
+    {
+        _isLoadingSettings = true;
+        AutoCleanupCheckBox.IsChecked = _settingsService.AutomaticCleanupEnabled;
+        UpdateAutomaticCleanupStatus();
+        _isLoadingSettings = false;
+    }
+
+    private void UpdateAutomaticCleanupStatus()
+    {
+        AutoCleanupStatusText.Text = _settingsService.AutomaticCleanupEnabled
+            ? "On — exact-name candidates will be processed automatically after a successful uninstall."
+            : "Off — candidates will be shown for review.";
+    }
+
+    private void RefreshApplications()
+    {
+        try
+        {
+            _applications = _discoveryService.Discover();
+            ApplySearch();
+            AppCountText.Text = _applications.Count.ToString();
+            PublisherCountText.Text = _applications.Select(application => application.Publisher)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count().ToString();
+            HistoryCountText.Text = _history.Count.ToString();
+            LastUpdatedText.Text = $"Updated {DateTime.Now:h:mm tt}";
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            MessageBox.Show(this, $"The application inventory could not be read.\n\n{exception.Message}",
+                "Inventory error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ApplySearch()
+    {
+        var query = SearchBox.Text.Trim();
+        var filtered = string.IsNullOrEmpty(query)
+            ? _applications
+            : _applications.Where(application =>
+                application.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || application.Publisher.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || application.Version.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+
+        _visibleApplications.Clear();
+        foreach (var application in filtered)
+        {
+            _visibleApplications.Add(application);
+        }
+
+        if (_visibleApplications.Count > 0 && AppGrid.SelectedItem is null)
+        {
+            AppGrid.SelectedIndex = 0;
+        }
+
+        UpdateActionAvailability();
+    }
+
+    private async void Uninstall_Click(object sender, RoutedEventArgs e)
+        => await RunSelectedUninstallAsync(UninstallMode.Standard, batch: false);
+
+    private async void QuickUninstall_Click(object sender, RoutedEventArgs e)
+        => await RunSelectedUninstallAsync(UninstallMode.Quick, batch: false);
+
+    private async void BatchUninstall_Click(object sender, RoutedEventArgs e)
+        => await RunSelectedUninstallAsync(UninstallMode.Standard, batch: true);
+
+    private async Task RunSelectedUninstallAsync(UninstallMode mode, bool batch)
+    {
+        var selected = AppGrid.SelectedItems.OfType<InstalledApplication>().ToArray();
+        if ((!batch && selected.Length != 1) || (batch && selected.Length < 2))
+        {
+            MessageBox.Show(this,
+                batch ? "Select at least two programs for batch uninstall." : "Select exactly one program for this uninstall action.",
+                batch ? "Batch uninstall" : "Uninstall", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (selected.Any(application => !HasUninstallCommand(application, mode)))
+        {
+            MessageBox.Show(this,
+                mode == UninstallMode.Quick
+                    ? "Quick uninstall requires a registered quiet uninstall command. Use standard uninstall if one is available."
+                    : "Every selected program must have a registered uninstall command before batch uninstall can start.",
+                "Uninstall command unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        await RunUninstallAsync(selected, mode, batch);
+    }
+
+    private async Task RunUninstallAsync(
+        IReadOnlyList<InstalledApplication> applications,
+        UninstallMode mode,
+        bool batch)
+    {
+        var applicationNames = string.Join(Environment.NewLine, applications.Take(8).Select(application => $"• {application.Name}"));
+        if (applications.Count > 8)
+        {
+            applicationNames += $"{Environment.NewLine}• and {applications.Count - 8} more";
+        }
+
+        var prompt = mode == UninstallMode.Quick
+            ? $"Nexa will use the registered quiet uninstall command for:\n\n{applicationNames}\n\nThe vendor may remove the application without showing its normal prompts. Continue?"
+            : batch
+                ? $"Nexa will start the registered uninstallers one at a time for {applications.Count} programs:\n\n{applicationNames}\n\nEach vendor uninstaller may still show its own prompts. Continue?"
+                : $"Nexa Uninstaller will start the registered uninstaller for:\n\n{applicationNames}\n\nThe application's own uninstaller controls what it removes. Continue?";
+        var title = mode == UninstallMode.Quick ? "Confirm quick uninstall" : "Confirm uninstall";
+        if (MessageBox.Show(this, prompt, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        UninstallButtonEnabled(false);
+        var attempts = new List<UninstallAttempt>();
+        string? historySaveError = null;
+        try
+        {
+            for (var index = 0; index < applications.Count; index++)
+            {
+                var application = applications[index];
+                LastUpdatedText.Text = applications.Count == 1
+                    ? $"Starting {application.Name}…"
+                    : $"Uninstalling {index + 1} of {applications.Count}: {application.Name}";
+
+                UninstallAttempt attempt;
+                try
+                {
+                    var exitCode = await _uninstallService.RunAsync(application, mode);
+                    attempt = new UninstallAttempt(application, exitCode, DescribeUninstallOutcome(exitCode), Started: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+                {
+                    attempt = new UninstallAttempt(application, null, $"Could not start: {exception.Message}", Started: false);
+                }
+
+                attempts.Add(attempt);
+                if (historySaveError is null)
+                {
+                    try
+                    {
+                        _historyService.Add(new UninstallRecord
+                        {
+                            ApplicationName = application.Name,
+                            CompletedAt = DateTime.UtcNow,
+                            Result = mode == UninstallMode.Quick
+                                ? $"Quick uninstall: {attempt.Outcome}"
+                                : attempt.Outcome
+                        });
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        historySaveError = exception.Message;
+                    }
+                }
+            }
+
+            LoadHistory();
+            RefreshApplications();
+            var summary = BuildUninstallSummary(attempts, batch);
+            if (historySaveError is not null)
+            {
+                summary += $"\n\nHistory could not be saved: {historySaveError}";
+            }
+
+            var hasIssues = attempts.Any(attempt => !IsSuccessfulExitCode(attempt.ExitCode));
+            MessageBox.Show(this, summary, batch ? "Batch uninstall results" : "Uninstall result",
+                MessageBoxButton.OK, hasIssues ? MessageBoxImage.Warning : MessageBoxImage.Information);
+
+            if (!batch && attempts[0].ExitCode == 0
+                && !_applications.Any(item =>
+                    item.Name.Equals(applications[0].Name, StringComparison.OrdinalIgnoreCase)
+                    && item.Publisher.Equals(applications[0].Publisher, StringComparison.OrdinalIgnoreCase)))
+            {
+                await ReviewLeftoversAsync(applications[0]);
+            }
+        }
+        finally
+        {
+            UninstallButtonEnabled(true);
+        }
+    }
+
+    private static bool HasUninstallCommand(InstalledApplication application, UninstallMode mode)
+        => mode == UninstallMode.Quick
+            ? !string.IsNullOrWhiteSpace(application.QuietUninstallCommand)
+            : !string.IsNullOrWhiteSpace(application.UninstallCommand)
+                || !string.IsNullOrWhiteSpace(application.QuietUninstallCommand);
+
+    private static string DescribeUninstallOutcome(int? exitCode) => exitCode switch
+    {
+        null => "Uninstaller started; completion could not be confirmed.",
+        0 => "Uninstaller completed.",
+        1602 or 1223 => "Uninstallation was cancelled.",
+        3010 or 1641 => $"Uninstaller completed with exit code {exitCode}; Windows restart is required.",
+        _ => $"Uninstaller exited with code {exitCode}."
+    };
+
+    private static bool IsSuccessfulExitCode(int? exitCode) => exitCode is 0 or 3010 or 1641;
+
+    private static string BuildUninstallSummary(IReadOnlyList<UninstallAttempt> attempts, bool batch)
+    {
+        var completed = attempts.Count(attempt => IsSuccessfulExitCode(attempt.ExitCode));
+        var cancelled = attempts.Count(attempt => attempt.ExitCode is 1602 or 1223);
+        var unconfirmed = attempts.Count(attempt => attempt.Started && attempt.ExitCode is null);
+        var failed = attempts.Count - completed - cancelled - unconfirmed;
+        var summary = batch
+            ? $"Attempted: {attempts.Count}    Completed: {completed}    Cancelled: {cancelled}    Unconfirmed: {unconfirmed}    Failed: {failed}"
+            : $"{attempts[0].Application.Name}: {attempts[0].Outcome}";
+        var details = attempts.Take(12)
+            .Select(attempt => $"{attempt.Application.Name}: {attempt.Outcome}")
+            .ToArray();
+        summary += "\n\n" + string.Join(Environment.NewLine, details);
+        if (attempts.Count > details.Length)
+        {
+            summary += $"{Environment.NewLine}… {attempts.Count - details.Length} additional result(s) omitted.";
+        }
+
+        if (batch && completed > 0)
+        {
+            summary += "\n\nFor leftover review, select each completed program and use Preview leftovers.";
+        }
+
+        return summary;
+    }
+
+    private sealed record UninstallAttempt(InstalledApplication Application, int? ExitCode, string Outcome, bool Started);
+
+    private void UninstallButtonEnabled(bool enabled)
+    {
+        _isUninstallRunning = !enabled;
+        UpdateActionAvailability();
+    }
+
+    private async void Scan_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppGrid.SelectedItem is not InstalledApplication application)
+        {
+            MessageBox.Show(this, "Select a program first.", "Leftover preview", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        ScanButton.IsEnabled = false;
+        LastUpdatedText.Text = "Scanning application-data locations…";
+        try
+        {
+            var candidates = await Task.Run(() => _leftoverPreviewService.FindCandidates(application));
+            LastUpdatedText.Text = $"Preview found {candidates.Count} candidate(s)";
+            ShowCandidatePreview(application, candidates);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"The leftover preview could not be completed.\n\n{exception.Message}",
+                "Preview error", MessageBoxButton.OK, MessageBoxImage.Error);
+            LastUpdatedText.Text = "Preview failed";
+        }
+        finally
+        {
+            ScanButton.IsEnabled = true;
+        }
+    }
+
+    private async Task ReviewLeftoversAsync(InstalledApplication application)
+    {
+        IReadOnlyList<CleanupCandidate> candidates;
+        try
+        {
+            LastUpdatedText.Text = "Checking for possible leftovers…";
+            candidates = await Task.Run(() => _leftoverPreviewService.FindCandidates(application));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"The leftover scan could not be completed.\n\n{exception.Message}",
+                "Leftover scan error", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (candidates.Count == 0)
+        {
+            MessageBox.Show(this, "No exact-name candidates were found in the supported application-data locations.",
+                "Leftover scan complete", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_settingsService.AutomaticCleanupEnabled)
+        {
+            await RemoveCleanupCandidatesAsync(application, candidates, forced: false, automatic: true);
+            return;
+        }
+
+        await ReviewCleanupCandidatesAsync(application, candidates, forced: false);
+    }
+
+    private async void ForcedCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppGrid.SelectedItems.Count != 1 || AppGrid.SelectedItem is not InstalledApplication application)
+        {
+            MessageBox.Show(this, "Select exactly one program for forced cleanup.",
+                "Force cleanup", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var warning = "This limited cleanup will not run or replace the program's uninstaller, stop processes or services, or search arbitrary paths. It can only offer exact-name application-data matches, a narrowly validated registered install folder, and the registered uninstall record.\n\nEvery candidate starts unchecked. Continue to review candidates?";
+        if (MessageBox.Show(this, warning, "Force cleanup limitations",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        UninstallButtonEnabled(false);
+        LastUpdatedText.Text = $"Finding limited cleanup candidates for {application.Name}…";
+        try
+        {
+            var candidates = await Task.Run(() => _leftoverPreviewService.FindForcedRemovalCandidates(application));
+            if (candidates.Count == 0)
+            {
+                MessageBox.Show(this, "No safe, supported candidates were found. Nothing was changed.",
+                    "Force cleanup", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            await ReviewCleanupCandidatesAsync(application, candidates, forced: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"The forced-cleanup candidate review could not be completed.\n\n{exception.Message}",
+                "Force cleanup error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            UninstallButtonEnabled(true);
+        }
+    }
+
+    private async Task ReviewCleanupCandidatesAsync(
+        InstalledApplication application,
+        IReadOnlyList<CleanupCandidate> candidates,
+        bool forced)
+    {
+        var review = new CleanupReviewWindow(candidates, forced) { Owner = this };
+        if (review.ShowDialog() != true)
+        {
+            return;
+        }
+
+        var selected = review.SelectedCandidates;
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(this, "No items were selected. Nothing was changed.",
+                "Cleanup cancelled", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        await RemoveCleanupCandidatesAsync(application, selected, forced, automatic: false);
+    }
+
+    private async Task RemoveCleanupCandidatesAsync(
+        InstalledApplication application,
+        IReadOnlyList<CleanupCandidate> selected,
+        bool forced,
+        bool automatic)
+    {
+        var registryCount = selected.Count(candidate => candidate.Type == "Registry key");
+        var folderCount = selected.Count - registryCount;
+        var confirmation = forced
+            ? $"Nexa will move {folderCount} selected folder(s) to the Recycle Bin and back up {registryCount} selected registry key(s) before removal.\n\nThis does not uninstall program files beyond the selected registered folder, stop the application, or remove services. Exact-match candidates may contain shared or unrelated data. Continue?"
+            : $"Nexa will move {folderCount} selected folder(s) to the Recycle Bin and back up {registryCount} selected registry key(s) before removal.\n\nExact-name matches may still contain shared or unrelated data. Continue?";
+        if (!automatic && MessageBox.Show(this, confirmation, forced ? "Confirm forced cleanup" : "Confirm leftover cleanup",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var removed = new List<string>();
+        var failures = new List<string>();
+        LastUpdatedText.Text = automatic
+            ? $"Automatically cleaning {selected.Count} exact-name candidate(s)…"
+            : $"Cleaning {selected.Count} reviewed candidate(s)…";
+        foreach (var candidate in selected)
+        {
+            try
+            {
+                await Task.Run(() => _cleanupService.Remove(candidate, application));
+                removed.Add(candidate.Location);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                failures.Add($"{candidate.Location}: {exception.Message}");
+            }
+        }
+
+        var summary = $"Processed: {selected.Count}\nRemoved or recycled: {removed.Count}\nFailed: {failures.Count}";
+        if (removed.Count > 0)
+        {
+            summary += "\n\nRemoved or recycled:\n" + string.Join("\n", removed.Take(8));
+            if (removed.Count > 8)
+            {
+                summary += $"\n… {removed.Count - 8} more";
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            summary += "\n\n" + string.Join("\n", failures);
+        }
+
+        var title = automatic ? "Automatic cleanup results" : "Cleanup results";
+        MessageBox.Show(this, summary, failures.Count == 0 ? title : $"{title} — partial",
+            MessageBoxButton.OK, failures.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        try
+        {
+            _historyService.Add(new UninstallRecord
+            {
+                ApplicationName = application.Name,
+                CompletedAt = DateTime.UtcNow,
+                Result = $"{(automatic ? "Automatic cleanup" : forced ? "Forced cleanup" : "Leftover cleanup")}: {removed.Count} removed or recycled; {failures.Count} failed."
+            });
+            LoadHistory();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"Cleanup finished, but its result could not be saved to history.\n\n{exception.Message}",
+                "History could not be saved", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        RefreshApplications();
+    }
+
+    private void ShowCandidatePreview(InstalledApplication application, IReadOnlyList<CleanupCandidate> candidates)
+    {
+        var report = new System.Text.StringBuilder();
+        report.AppendLine($"Exact-name matches for {application.Name}");
+        report.AppendLine();
+        report.AppendLine(candidates.Count == 0
+            ? "No candidates found."
+            : string.Join(Environment.NewLine, candidates.Select(candidate => $"• {candidate.Type}: {candidate.Location}")));
+        report.AppendLine();
+        report.AppendLine("This is a read-only preview. Exact-name matching does not prove ownership; cleanup is offered only after Nexa observes the registered uninstaller finish successfully and the application registration disappears.");
+        MessageBox.Show(this, report.ToString(), "Leftover preview", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OpenLocation_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppGrid.SelectedItem is not InstalledApplication application || string.IsNullOrWhiteSpace(application.InstallLocation))
+        {
+            MessageBox.Show(this, "The selected program does not have a registered install location.",
+                "Open folder", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!Directory.Exists(application.InstallLocation))
+        {
+            MessageBox.Show(this, "The registered install folder no longer exists.",
+                "Open folder", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = application.InstallLocation,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"The folder could not be opened.\n\n{exception.Message}",
+                "Open folder", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ExportInventory_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export installed application inventory",
+            Filter = "CSV file (*.csv)|*.csv",
+            FileName = "nexa-application-inventory.csv",
+            DefaultExt = ".csv",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var rows = new List<string>
+            {
+                "Name,Publisher,Version,InstallDate,EstimatedSize,InstallLocation,UninstallCommand,RegistryScope"
+            };
+            rows.AddRange(_applications.Select(application => string.Join(",",
+                Csv(application.Name),
+                Csv(application.Publisher),
+                Csv(application.Version),
+                Csv(application.InstallDate),
+                Csv(application.DisplaySize),
+                Csv(application.InstallLocation),
+                Csv(application.UninstallCommand),
+                Csv(application.RegistryScope))));
+            File.WriteAllLines(dialog.FileName, rows, System.Text.Encoding.UTF8);
+            MessageBox.Show(this, $"Exported {_applications.Count} applications.",
+                "Export complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"The inventory could not be exported.\n\n{exception.Message}",
+                "Export error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static string Csv(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsInitialized)
+        {
+            ApplySearch();
+        }
+    }
+
+    private void AppGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AppGrid.SelectedItem is InstalledApplication application)
+        {
+            LastUpdatedText.Text = $"Selected: {application.Name}";
+            LastUpdatedText.ToolTip = application.DisplayInstallLocation;
+        }
+
+        UpdateActionAvailability();
+    }
+
+    private async void AppGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source
+            && ItemsControl.ContainerFromElement(AppGrid, source) is DataGridRow row
+            && row.Item is InstalledApplication application)
+        {
+            row.IsSelected = true;
+            await RunUninstallAsync([application], UninstallMode.Standard, batch: false);
+        }
+    }
+
+    private void AppGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+        {
+            return;
+        }
+
+        if (ItemsControl.ContainerFromElement(AppGrid, source) is DataGridRow row)
+        {
+            if (!row.IsSelected)
+            {
+                AppGrid.SelectedItems.Clear();
+            }
+
+            row.IsSelected = true;
+            row.Focus();
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F5)
+        {
+            RefreshApplications();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete && AppGrid.IsKeyboardFocusWithin)
+        {
+            if (AppGrid.SelectedItems.Count > 1)
+            {
+                BatchUninstall_Click(this, new RoutedEventArgs());
+            }
+            else
+            {
+                Uninstall_Click(this, new RoutedEventArgs());
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateActionAvailability()
+    {
+        var selected = AppGrid.SelectedItems.OfType<InstalledApplication>().ToArray();
+        var application = selected.Length == 1 ? selected[0] : null;
+        UninstallButton.IsEnabled = !_isUninstallRunning
+            && application is not null
+            && HasUninstallCommand(application, UninstallMode.Standard);
+        QuickUninstallButton.IsEnabled = !_isUninstallRunning
+            && application is not null
+            && HasUninstallCommand(application, UninstallMode.Quick);
+        BatchUninstallButton.IsEnabled = !_isUninstallRunning
+            && selected.Length > 1
+            && selected.All(item => HasUninstallCommand(item, UninstallMode.Standard));
+        BatchUninstallButton.Content = selected.Length > 1
+            ? $"Batch uninstall ({selected.Length})"
+            : "Batch uninstall";
+        if (selected.Length > 1 && selected.Any(item => !HasUninstallCommand(item, UninstallMode.Standard)))
+        {
+            BatchUninstallButton.ToolTip = "Every selected program must have a registered uninstall command.";
+        }
+        else
+        {
+            BatchUninstallButton.ToolTip = "Runs selected registered uninstallers one at a time.";
+        }
+
+        ForceCleanupButton.IsEnabled = !_isUninstallRunning && application is not null;
+        OpenLocationButton.IsEnabled = application is not null
+            && !string.IsNullOrWhiteSpace(application.InstallLocation)
+            && Directory.Exists(application.InstallLocation);
+        ScanButton.IsEnabled = application is not null && !_isUninstallRunning;
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshApplications();
+
+    private void LoadHistory()
+    {
+        try
+        {
+            _history = _historyService.Load();
+            HistoryGrid.ItemsSource = _history;
+            HistoryCountText.Text = _history.Count.ToString();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _history = [];
+            HistoryGrid.ItemsSource = _history;
+            HistoryCountText.Text = "0";
+            MessageBox.Show(this, $"Uninstall history could not be loaded.\n\n{exception.Message}",
+                "History error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ProgramsNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(ProgramsPanel, "Installed programs", "Review software registered on this PC and manage uninstallers.", ProgramsNav);
+    }
+
+    private void HistoryNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(HistoryPanel, "Uninstall history", "A local record of uninstallers launched from Nexa Uninstaller.", HistoryNav);
+        LoadHistory();
+    }
+
+    private void CleanupSettingsNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(CleanupSettingsPanel, "Cleanup settings", "Choose whether supported leftovers are reviewed or cleaned automatically.", CleanupSettingsNav);
+    }
+
+    private void AdvancedToolsNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(AdvancedToolsPanel, "Advanced tools", "See which advanced capabilities are available in this build.", AdvancedToolsNav);
+    }
+
+    private void ShowPage(Grid activePanel, string title, string subtitle, Button activeButton)
+    {
+        ProgramsPanel.Visibility = activePanel == ProgramsPanel ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPanel.Visibility = activePanel == HistoryPanel ? Visibility.Visible : Visibility.Collapsed;
+        CleanupSettingsPanel.Visibility = activePanel == CleanupSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedToolsPanel.Visibility = activePanel == AdvancedToolsPanel ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = title;
+        PageSubtitle.Text = subtitle;
+        SetActiveNavigation(activeButton);
+    }
+
+    private void Backups_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new BackupManagerWindow(_backupService) { Owner = this };
+        window.ShowDialog();
+    }
+
+    private void SetActiveNavigation(Button activeButton)
+    {
+        var inactiveBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Transparent);
+        var inactiveForeground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(182, 190, 210));
+        foreach (var button in new[] { ProgramsNav, HistoryNav, BackupNav, CleanupSettingsNav, AdvancedToolsNav })
+        {
+            button.Background = inactiveBackground;
+            button.Foreground = inactiveForeground;
+        }
+
+        activeButton.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 49, 80));
+        activeButton.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.White);
+    }
+}

@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+NexaBuild/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+NexaUninstaller-source.zip
