@@ -787,8 +787,8 @@ public partial class MainWindow : Window
     {
         var includeSystemDetails = IncludeSystemDetailsCheckBox.IsChecked == true;
         var disclosure = includeSystemDetails
-            ? "The form will include Nexa version, Windows version/build, system and process architecture, and .NET runtime."
-            : "No system details will be included.";
+            ? "The form will include Nexa version, Windows version/build, language, and basic architecture/runtime details. Installation method will be set to “Not sure.”"
+            : "App and system details will not be prefilled.";
         var confirmation = $"{disclosure}\n\nThe repository is public. GitHub receives the selected details when the form opens, and the issue will be public if you submit it. You can review or remove the details in your browser. Continue?";
         if (MessageBox.Show(this, confirmation, "Review public bug report",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)

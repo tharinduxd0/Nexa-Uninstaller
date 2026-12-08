@@ -1,6 +1,6 @@
 # Nexa Uninstaller
 
-**Version 0.2.1 — preview release**
+**Version 0.2.2 — preview release**
 
 Nexa Uninstaller is an open-source Windows software manager and uninstaller built with .NET 8 and WPF. It helps you discover registered desktop apps, run their uninstallers, review supported leftover candidates, and manage registry backups.
 
@@ -13,7 +13,7 @@ Nexa is an early preview, and several planned capabilities are not implemented y
 | Requirement area | Status | Implemented behavior and remaining gaps |
 |---|---|---|
 | Application discovery (FR-APP) | Complete | Reads per-user and machine uninstall registrations in 32-bit and 64-bit registry views; shows name, publisher, version, date, estimated size, install location, and uninstall command; displays the registered application icon when available and initials otherwise; filters system components; searches, refreshes, sorts by column, opens install folders, exports CSV, and opens the selected uninstall registration in Registry Editor. |
-| Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, a privacy-disclosed GitHub issue form, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
+| Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, a structured GitHub bug report form with consent-gated app/system prefills, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
 | Standard uninstall (FR-UN) | Partial | Runs the registered interactive uninstall command after confirmation, waits for its process, reports common cancel/reboot exit codes, prevents a second click while it runs, and records results. It cannot reliably identify every vendor's cancellation/partial-failure semantics, uninstall across accounts, or detect all reboot requirements. |
 | Quick and batch uninstall | Partial | Quick mode uses only a registered `QuietUninstallString` after a warning and confirmation. Batch mode runs selected registered uninstallers sequentially, continues after individual launch failures, and summarizes outcomes. Batch leftover review remains a per-application action. |
 | Leftover scanning and cleanup (FR-SCAN) | Partial | By default, exact-name folders in common application-data locations and direct exact-name `Software` registry keys are shown for review after a successful uninstaller exit and disappearance from the inventory. Items start unchecked; selected folders go to the Recycle Bin and selected registry keys are backed up before removal. An explicit opt-in can automatically process these same limited candidates. Safe/Moderate/Advanced modes, broad file-level scanning, cross-account scanning, and ownership/dependency analysis are not implemented. |
@@ -94,7 +94,7 @@ The earlier requirements matrix remains the implementation conformance statement
 | Area | Status |
 |---|---|
 | Platform and compatibility | Windows 10+; x64 .NET 8 WPF. Reads common 32-bit/64-bit and per-user/machine uninstall registrations. Other installation technologies and cross-account operations remain unsupported. |
-| Privacy and availability | Inventory, history, settings, and backups are local. The user-initiated bug-report flow opens GitHub with optional basic diagnostics in the issue form; it never submits automatically and does not include usernames, device names, installed-app lists, or file paths. Core discovery does not require Internet access. |
+| Privacy and availability | Inventory, history, settings, and backups are local. After confirmation, the user-initiated bug-report flow opens GitHub with optional app/system details and a structured form; it never submits automatically and does not include usernames, device names, installed-app lists, or file paths. Core discovery does not require Internet access. |
 | Least privilege and authorization | Nexa does not force elevation. Uninstall and cleanup actions require confirmation; registry writes that need administrator rights fail with an error instead of being silently elevated. |
 | Cleanup safeguards | Ordinary leftover candidates are restricted to exact-name direct children of known application-data roots. Forced cleanup may additionally offer the selected app's registered install directory only when it is a direct child of an allowed root and its name exactly matches the app; uninstall-registration removal is bound to the selected registry hive/view/key. Folders are checked for reparse points and registry keys are backed up. Review is the default; automatic cleanup is a separate explicit opt-in and uses the same restricted candidates. These heuristics cannot prove ownership. |
 | Recovery and data integrity | Registry exports have SHA-256 integrity checks and a local manifest. Restore is confirmed. Backups are not encrypted or protected from another process running as the same user; there is no transaction-wide rollback. |
@@ -108,7 +108,7 @@ The functional matrix and capability checklist describe the current conformance 
 
 ## UI design
 
-The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, a privacy-disclosed GitHub issue form, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
+The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, a privacy-disclosed structured GitHub bug report form, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
 
 ## Contributing
 

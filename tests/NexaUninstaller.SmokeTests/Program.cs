@@ -10,7 +10,7 @@ var checks = new List<(string Name, Action Run)>
     ("Application discovery returns named, sorted entries", TestDiscovery),
     ("Registry Editor targets the selected uninstall hive and view", TestRegistryEditorTarget),
     ("Registered application icons parse and extract", TestApplicationIcon),
-    ("Bug report includes only the selected basic system details", TestBugReport),
+    ("Bug report opens a structured form with consent-gated details", TestBugReport),
     ("Quick uninstall selects only the registered quiet command", TestUninstallCommandSelection),
     ("Automatic cleanup preference persists and defaults off", TestAutomaticCleanupSetting),
     ("Forced cleanup restricts folders and uninstall records to the selected application", TestForcedCleanupGuards),
@@ -156,24 +156,39 @@ static void TestBugReport()
         throw new InvalidOperationException("The bug-report URI does not target the configured GitHub issue form.");
     }
 
-    if (!ReadIssueBody(withDetails).Contains(details, StringComparison.Ordinal))
+    var includedParameters = ReadIssueParameters(withDetails);
+    if (includedParameters["template"] != "bug_report.yml"
+        || includedParameters["title"] != "Bug report: Nexa Uninstaller"
+        || includedParameters["nexa-version"] != typeof(NexaUninstaller.App).Assembly.GetName().Version!.ToString(3)
+        || includedParameters["installed-with"] != "Not sure"
+        || includedParameters["language"] != "en"
+        || !includedParameters["system-version"].Contains(Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        || !includedParameters["basic-diagnostics"].Contains("OS architecture:", StringComparison.Ordinal)
+        || !includedParameters["basic-diagnostics"].Contains(".NET runtime:", StringComparison.Ordinal))
     {
-        throw new InvalidOperationException("The opted-in system details were not added to the issue body.");
+        throw new InvalidOperationException("The opted-in details were not mapped to the structured GitHub issue fields.");
     }
 
     var withoutDetails = BugReportService.CreateIssueUri(includeSystemDetails: false);
-    if (ReadIssueBody(withoutDetails).Contains("## Basic system details", StringComparison.Ordinal))
+    var excludedParameters = ReadIssueParameters(withoutDetails);
+    if (excludedParameters.ContainsKey("system")
+        || excludedParameters.ContainsKey("system-version")
+        || excludedParameters.ContainsKey("nexa-version")
+        || excludedParameters.ContainsKey("basic-diagnostics"))
     {
-        throw new InvalidOperationException("The issue body included system details when the option was disabled.");
+        throw new InvalidOperationException("The issue URI included app or system details when the option was disabled.");
     }
 }
 
-static string ReadIssueBody(Uri issueUri)
+static Dictionary<string, string> ReadIssueParameters(Uri issueUri)
 {
-    var bodyParameter = issueUri.Query.TrimStart('?')
+    return issueUri.Query.TrimStart('?')
         .Split('&', StringSplitOptions.RemoveEmptyEntries)
-        .Single(parameter => parameter.StartsWith("body=", StringComparison.Ordinal));
-    return Uri.UnescapeDataString(bodyParameter["body=".Length..]);
+        .Select(parameter => parameter.Split('=', 2))
+        .ToDictionary(
+            parameter => Uri.UnescapeDataString(parameter[0]),
+            parameter => Uri.UnescapeDataString(parameter[1]),
+            StringComparer.Ordinal);
 }
 
 static void TestUninstallCommandSelection()

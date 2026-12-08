@@ -439,13 +439,13 @@
                                 <StackPanel>
                                     <TextBlock Text="SUPPORT" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                                     <TextBlock Text="Report a problem" FontSize="20" FontWeight="Bold" Margin="0,8,0,0"/>
-                                    <TextBlock Text="Continue to a prefilled issue form in your browser. Add your description there, review the report, and submit it while signed in to GitHub."
+                                    <TextBlock Text="Continue to a structured GitHub bug report. Nexa can prefill your app and system details; describe what happened, review the report, and submit it while signed in."
                                                Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                                    <CheckBox x:Name="IncludeSystemDetailsCheckBox" Content="Include basic system details"
+                                    <CheckBox x:Name="IncludeSystemDetailsCheckBox" Content="Prefill app and system details"
                                               IsChecked="True" Checked="IncludeSystemDetailsCheckBox_Changed"
                                               Unchecked="IncludeSystemDetailsCheckBox_Changed"
                                               FontWeight="SemiBold" Margin="0,18,0,0"/>
-                                    <TextBlock Text="Only app version, Windows version/build, system and process architecture, and .NET runtime are included. User name, device name, installed-app list, and file paths are not collected."
+                                    <TextBlock Text="Nexa fills the Windows version/build, app version, language, and basic architecture/runtime details. Installation method is set to “Not sure” for you to correct. User name, device name, installed-app list, and file paths are not collected."
                                                Foreground="#667187" FontSize="11" TextWrapping="Wrap" Margin="24,6,0,10"/>
                                     <Border x:Name="SystemDetailsPreviewBorder" Background="#F8F9FC" CornerRadius="8" Padding="12">
                                         <TextBlock x:Name="SystemDetailsPreviewText" FontSize="11" Foreground="#47536B"
@@ -455,10 +455,10 @@
                             </Border>
                             <Border Background="#FFF9EC" CornerRadius="12" BorderBrush="#F0D8A5" BorderThickness="1" Padding="20"
                                     Margin="0,0,0,14">
-                                <TextBlock Text="The GitHub repository is public. Opening the form sends the selected details to GitHub in the page request; an issue becomes public only if you submit it. Review and remove anything you do not want to share."
+                                <TextBlock Text="The GitHub repository is public. Opening the form sends the selected details to GitHub in the page request; an issue becomes public only if you submit it. Review or remove any prefilled details, and do not attach private information."
                                            Foreground="#765C32" FontSize="12" TextWrapping="Wrap"/>
                             </Border>
-                            <Button Click="OpenBugReport_Click" Content="Review issue on GitHub"
+                            <Button Click="OpenBugReport_Click" Content="Open bug report form"
                                     Background="{StaticResource AccentBrush}" Foreground="White" HorizontalAlignment="Left"/>
                         </StackPanel>
                     </ScrollViewer>
