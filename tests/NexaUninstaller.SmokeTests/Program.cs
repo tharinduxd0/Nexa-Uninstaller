@@ -9,6 +9,7 @@ var checks = new List<(string Name, Action Run)>
 {
     ("Application discovery returns named, sorted entries", TestDiscovery),
     ("Registered application icons parse and extract", TestApplicationIcon),
+    ("Bug report includes only the selected basic system details", TestBugReport),
     ("Quick uninstall selects only the registered quiet command", TestUninstallCommandSelection),
     ("Automatic cleanup preference persists and defaults off", TestAutomaticCleanupSetting),
     ("Forced cleanup restricts folders and uninstall records to the selected application", TestForcedCleanupGuards),
@@ -65,6 +66,51 @@ static void TestApplicationIcon()
     {
         throw new InvalidOperationException("The registered executable icon could not be extracted.");
     }
+}
+
+static void TestBugReport()
+{
+    var details = BugReportService.GetSystemDetails();
+    foreach (var expected in new[] { "Nexa version:", "Windows:", "OS architecture:", "Process architecture:", ".NET runtime:" })
+    {
+        if (!details.Contains(expected, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"System details are missing '{expected}'.");
+        }
+    }
+
+    if ((!string.IsNullOrEmpty(Environment.UserName)
+            && details.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase))
+        || (!string.IsNullOrEmpty(Environment.MachineName)
+            && details.Contains(Environment.MachineName, StringComparison.OrdinalIgnoreCase)))
+    {
+        throw new InvalidOperationException("System details included a user or device name.");
+    }
+
+    var withDetails = BugReportService.CreateIssueUri(includeSystemDetails: true);
+    if (withDetails.Host != "github.com" || withDetails.AbsolutePath != "/tharinduxd0/Nexa-Uninstaller/issues/new")
+    {
+        throw new InvalidOperationException("The bug-report URI does not target the configured GitHub issue form.");
+    }
+
+    if (!ReadIssueBody(withDetails).Contains(details, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException("The opted-in system details were not added to the issue body.");
+    }
+
+    var withoutDetails = BugReportService.CreateIssueUri(includeSystemDetails: false);
+    if (ReadIssueBody(withoutDetails).Contains("## Basic system details", StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException("The issue body included system details when the option was disabled.");
+    }
+}
+
+static string ReadIssueBody(Uri issueUri)
+{
+    var bodyParameter = issueUri.Query.TrimStart('?')
+        .Split('&', StringSplitOptions.RemoveEmptyEntries)
+        .Single(parameter => parameter.StartsWith("body=", StringComparison.Ordinal));
+    return Uri.UnescapeDataString(bodyParameter["body=".Length..]);
 }
 
 static void TestUninstallCommandSelection()

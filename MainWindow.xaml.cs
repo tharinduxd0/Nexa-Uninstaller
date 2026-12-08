@@ -28,6 +28,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         _cleanupService = new CleanupService(_backupService, _leftoverPreviewService);
         AppGrid.ItemsSource = _visibleApplications;
+        SystemDetailsPreviewText.Text = BugReportService.GetSystemDetails();
+        UpdateSystemDetailsPreviewVisibility();
         LoadSettings();
         LoadHistory();
         RefreshApplications();
@@ -731,33 +733,89 @@ public partial class MainWindow : Window
 
     private void ProgramsNav_Click(object sender, RoutedEventArgs e)
     {
-        ShowPage(ProgramsPanel, "Installed programs", "Review software registered on this PC and manage uninstallers.", ProgramsNav);
+        ShowPage(ProgramsPanel, "Installed programs", "Review software registered on this PC and manage uninstallers.",
+            "Select programs for standard, quick, or sequential batch uninstall. Force cleanup is limited to reviewed, exact-match candidates.",
+            ProgramsNav);
     }
 
     private void HistoryNav_Click(object sender, RoutedEventArgs e)
     {
-        ShowPage(HistoryPanel, "Uninstall history", "A local record of uninstallers launched from Nexa Uninstaller.", HistoryNav);
+        ShowPage(HistoryPanel, "Uninstall history", "A local record of uninstallers launched from Nexa Uninstaller.",
+            "Uninstall and cleanup results are stored locally.", HistoryNav);
         LoadHistory();
     }
 
     private void CleanupSettingsNav_Click(object sender, RoutedEventArgs e)
     {
-        ShowPage(CleanupSettingsPanel, "Cleanup settings", "Choose whether supported leftovers are reviewed or cleaned automatically.", CleanupSettingsNav);
+        ShowPage(CleanupSettingsPanel, "Cleanup settings", "Choose whether supported leftovers are reviewed or cleaned automatically.",
+            "Automatic cleanup is optional and limited to supported exact-name candidates.", CleanupSettingsNav);
     }
 
     private void AdvancedToolsNav_Click(object sender, RoutedEventArgs e)
     {
-        ShowPage(AdvancedToolsPanel, "Advanced tools", "See which advanced capabilities are available in this build.", AdvancedToolsNav);
+        ShowPage(AdvancedToolsPanel, "Advanced tools", "See which advanced capabilities are available in this build.",
+            "Capabilities marked not yet available are not implemented.", AdvancedToolsNav);
     }
 
-    private void ShowPage(Grid activePanel, string title, string subtitle, Button activeButton)
+    private void ReportProblemNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(ReportProblemPanel, "Report a problem", "Review the diagnostic details before opening a GitHub issue.",
+            "You review and submit issues on GitHub; the app does not submit automatically.", ReportProblemNav);
+    }
+
+    private void OpenBugReport_Click(object sender, RoutedEventArgs e)
+    {
+        var includeSystemDetails = IncludeSystemDetailsCheckBox.IsChecked == true;
+        var disclosure = includeSystemDetails
+            ? "The form will include Nexa version, Windows version/build, system and process architecture, and .NET runtime."
+            : "No system details will be included.";
+        var confirmation = $"{disclosure}\n\nThe repository is public. GitHub receives the selected details when the form opens, and the issue will be public if you submit it. You can review or remove the details in your browser. Continue?";
+        if (MessageBox.Show(this, confirmation, "Review public bug report",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = BugReportService.CreateIssueUri(includeSystemDetails).AbsoluteUri,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"The GitHub issue form could not be opened.\n\n{exception.Message}",
+                "Could not open GitHub", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void IncludeSystemDetailsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized)
+        {
+            UpdateSystemDetailsPreviewVisibility();
+        }
+    }
+
+    private void UpdateSystemDetailsPreviewVisibility()
+    {
+        SystemDetailsPreviewBorder.Visibility = IncludeSystemDetailsCheckBox.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ShowPage(Grid activePanel, string title, string subtitle, string footer, Button activeButton)
     {
         ProgramsPanel.Visibility = activePanel == ProgramsPanel ? Visibility.Visible : Visibility.Collapsed;
         HistoryPanel.Visibility = activePanel == HistoryPanel ? Visibility.Visible : Visibility.Collapsed;
         CleanupSettingsPanel.Visibility = activePanel == CleanupSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
         AdvancedToolsPanel.Visibility = activePanel == AdvancedToolsPanel ? Visibility.Visible : Visibility.Collapsed;
+        ReportProblemPanel.Visibility = activePanel == ReportProblemPanel ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = title;
         PageSubtitle.Text = subtitle;
+        PageFooterText.Text = footer;
         SetActiveNavigation(activeButton);
     }
 
@@ -771,7 +829,7 @@ public partial class MainWindow : Window
     {
         var inactiveBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Transparent);
         var inactiveForeground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(182, 190, 210));
-        foreach (var button in new[] { ProgramsNav, HistoryNav, BackupNav, CleanupSettingsNav, AdvancedToolsNav })
+        foreach (var button in new[] { ProgramsNav, HistoryNav, BackupNav, CleanupSettingsNav, AdvancedToolsNav, ReportProblemNav })
         {
             button.Background = inactiveBackground;
             button.Foreground = inactiveForeground;

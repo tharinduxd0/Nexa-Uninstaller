@@ -1,6 +1,6 @@
 # Nexa Uninstaller
 
-**Version 0.1.0 — preview release**
+**Version 0.2.0 — preview release**
 
 Nexa Uninstaller is an independent Windows software-management application built with .NET 8 and WPF. This release implements a safe, useful core and documents the current status of the broader product requirements.
 
@@ -9,7 +9,7 @@ Nexa Uninstaller is an independent Windows software-management application built
 | Requirement area | Status | Implemented behavior and remaining gaps |
 |---|---|---|
 | Application discovery (FR-APP) | Partial | Reads per-user and machine uninstall registrations in 32-bit and 64-bit registry views; shows name, publisher, version, date, estimated size, install location, and uninstall command; displays the registered application icon when available and initials otherwise; filters system components; searches, refreshes, sorts by column, opens install folders, and exports CSV. Opening the uninstall key in Registry Editor is not implemented. |
-| Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
+| Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, a privacy-disclosed GitHub issue form, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
 | Standard uninstall (FR-UN) | Partial | Runs the registered interactive uninstall command after confirmation, waits for its process, reports common cancel/reboot exit codes, prevents a second click while it runs, and records results. It cannot reliably identify every vendor's cancellation/partial-failure semantics, uninstall across accounts, or detect all reboot requirements. |
 | Quick and batch uninstall | Partial | Quick mode uses only a registered `QuietUninstallString` after a warning and confirmation. Batch mode runs selected registered uninstallers sequentially, continues after individual launch failures, and summarizes outcomes. Batch leftover review remains a per-application action. |
 | Leftover scanning and cleanup (FR-SCAN) | Partial | By default, exact-name folders in common application-data locations and direct exact-name `Software` registry keys are shown for review after a successful uninstaller exit and disappearance from the inventory. Items start unchecked; selected folders go to the Recycle Bin and selected registry keys are backed up before removal. An explicit opt-in can automatically process these same limited candidates. Safe/Moderate/Advanced modes, broad file-level scanning, cross-account scanning, and ownership/dependency analysis are not implemented. |
@@ -17,7 +17,7 @@ Nexa Uninstaller is an independent Windows software-management application built
 | Filesystem management (FR-FS) | Partial | Considers direct child folders of common user/system application-data locations; removal uses the Windows Recycle Bin. Individual file selection, long-path validation, locked-file scheduling, and shared-file dependency analysis are not implemented. |
 | Forced uninstall (FR-FORCE) | Partial | "Force cleanup" reviews exact-name application-data folders, a narrowly validated registered install folder, and the matching uninstall registration. Items are unchecked and require confirmation; this does not stop running components, scan arbitrary paths, or guarantee a complete uninstall. |
 | Installation monitoring and trace logs (FR-MON) | Not implemented | No installation event capture or trace-log import/export. |
-| Remote Logs Database (FR-LOG) | Not implemented | No service endpoint, API contract, or server is supplied; Nexa makes no network requests. |
+| Remote Logs Database (FR-LOG) | Not implemented | No service endpoint, API contract, or server is supplied. Nexa makes no background network requests; the separate report action only opens the user-initiated GitHub issue form. |
 | Windows Apps (FR-WINAPP) | Not implemented | No packaged-app enumeration, reset, termination, or removal. |
 | Browser extensions (FR-BR) | Not implemented | No browser profile or extension integration. |
 | Hunter Mode (FR-HUN) | Not implemented | No desktop target/window identification. |
@@ -90,7 +90,7 @@ The earlier requirements matrix remains the implementation conformance statement
 | Area | Status |
 |---|---|
 | Platform and compatibility | Windows 10+; x64 .NET 8 WPF. Reads common 32-bit/64-bit and per-user/machine uninstall registrations. Other installation technologies and cross-account operations remain unsupported. |
-| Privacy and availability | Inventory, history, settings, and backups are local; no network access is used. Core discovery does not require Internet access. |
+| Privacy and availability | Inventory, history, settings, and backups are local. The user-initiated bug-report flow opens GitHub with optional basic diagnostics in the issue form; it never submits automatically and does not include usernames, device names, installed-app lists, or file paths. Core discovery does not require Internet access. |
 | Least privilege and authorization | Nexa does not force elevation. Uninstall and cleanup actions require confirmation; registry writes that need administrator rights fail with an error instead of being silently elevated. |
 | Cleanup safeguards | Ordinary leftover candidates are restricted to exact-name direct children of known application-data roots. Forced cleanup may additionally offer the selected app's registered install directory only when it is a direct child of an allowed root and its name exactly matches the app; uninstall-registration removal is bound to the selected registry hive/view/key. Folders are checked for reparse points and registry keys are backed up. Review is the default; automatic cleanup is a separate explicit opt-in and uses the same restricted candidates. These heuristics cannot prove ownership. |
 | Recovery and data integrity | Registry exports have SHA-256 integrity checks and a local manifest. Restore is confirmed. Backups are not encrypted or protected from another process running as the same user; there is no transaction-wide rollback. |
@@ -98,13 +98,13 @@ The earlier requirements matrix remains the implementation conformance statement
 | Reliability and diagnostics | Individual scan/delete errors are reported. The app has no general diagnostic log, crash recovery system, or complete error-code catalog. |
 | Accessibility and usability | Uses standard WPF controls, readable labels, review-before-delete, and explicit confirmation. Keyboard/screen-reader behavior has not had a dedicated audit. |
 | Maintainability and tests | Discovery, cleanup, backup, uninstall, history, and settings are separate services. A no-third-party-package smoke-test project checks discovery ordering, quiet-command selection, settings persistence, forced-cleanup candidate guards, folder safety boundaries, and registry backup/delete/restore round-trips. Broader automated acceptance and compatibility tests are not included. |
-| Security and remote services | Commands are launched without a command shell; registry utilities receive separated arguments. No downloaded data, licensing, or update payloads are handled. Code signing and executable-publisher validation are not implemented. |
+| Security and remote services | Commands are launched without a command shell; registry utilities receive separated arguments. The app stores no GitHub credentials and does not submit issues automatically; report details are sent to GitHub only after the user chooses to open the form, and the issue is public if submitted. No downloaded data, licensing, or update payloads are handled. Code signing and executable-publisher validation are not implemented. |
 
 The functional matrix and capability checklist describe the current conformance status. Partial or unimplemented capabilities should not be treated as passing requirements.
 
 ## UI design
 
-The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
+The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, a privacy-disclosed GitHub issue form, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
 
 ## Build, run, and test
 
