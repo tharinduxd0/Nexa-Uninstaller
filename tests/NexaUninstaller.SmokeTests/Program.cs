@@ -8,6 +8,7 @@ using NexaUninstaller.Converters;
 var checks = new List<(string Name, Action Run)>
 {
     ("Application discovery returns named, sorted entries", TestDiscovery),
+    ("Registry Editor targets the selected uninstall hive and view", TestRegistryEditorTarget),
     ("Registered application icons parse and extract", TestApplicationIcon),
     ("Bug report includes only the selected basic system details", TestBugReport),
     ("Quick uninstall selects only the registered quiet command", TestUninstallCommandSelection),
@@ -48,6 +49,68 @@ static void TestDiscovery()
     {
         throw new InvalidOperationException("The inventory is not sorted by application name.");
     }
+}
+
+static void TestRegistryEditorTarget()
+{
+    var entry = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NexaEditorSmoke";
+    var machine32 = RegistryEditorService.BuildTargetPath(new InstalledApplication
+    {
+        Name = "Machine 32-bit",
+        RegisteredHive = RegistryHive.LocalMachine,
+        RegisteredView = RegistryView.Registry32,
+        RegisteredUninstallSubKey = entry
+    });
+    var expectedMachine32 = Environment.Is64BitOperatingSystem
+        ? @"Computer\HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\NexaEditorSmoke"
+        : @"Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NexaEditorSmoke";
+    if (!string.Equals(machine32, expectedMachine32, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("The machine registry view was not mapped to its Registry Editor path.");
+    }
+
+    var machine64 = RegistryEditorService.BuildTargetPath(new InstalledApplication
+    {
+        Name = "Machine 64-bit",
+        RegisteredHive = RegistryHive.LocalMachine,
+        RegisteredView = RegistryView.Registry64,
+        RegisteredUninstallSubKey = entry
+    });
+    if (!machine64.Equals(@"Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NexaEditorSmoke",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("The 64-bit machine registry path was redirected unexpectedly.");
+    }
+
+    var user32 = RegistryEditorService.BuildTargetPath(new InstalledApplication
+    {
+        Name = "User 32-bit",
+        RegisteredHive = RegistryHive.CurrentUser,
+        RegisteredView = RegistryView.Registry32,
+        RegisteredUninstallSubKey = entry
+    });
+    if (!user32.Equals(@"Computer\HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NexaEditorSmoke",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("The shared per-user registry key was incorrectly redirected.");
+    }
+
+    try
+    {
+        RegistryEditorService.BuildTargetPath(new InstalledApplication
+        {
+            Name = "Invalid registration",
+            RegisteredHive = RegistryHive.LocalMachine,
+            RegisteredView = RegistryView.Registry64,
+            RegisteredUninstallSubKey = @"SOFTWARE\Unrelated\NexaEditorSmoke"
+        });
+    }
+    catch (InvalidOperationException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException("An arbitrary registry key was accepted as an uninstall registration.");
 }
 
 static void TestApplicationIcon()

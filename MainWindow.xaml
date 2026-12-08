@@ -230,6 +230,7 @@
                                         <MenuItem Header="Force cleanup (limited)" Click="ForcedCleanup_Click"/>
                                         <MenuItem Header="Preview leftovers" Click="Scan_Click"/>
                                         <MenuItem Header="Open install folder" Click="OpenLocation_Click"/>
+                                        <MenuItem Header="Open uninstall key in Registry Editor" Click="OpenUninstallKey_Click"/>
                                         <Separator/>
                                         <MenuItem Header="Export inventory…" Click="ExportInventory_Click"/>
                                     </ContextMenu>

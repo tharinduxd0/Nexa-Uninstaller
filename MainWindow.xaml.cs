@@ -559,6 +559,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenUninstallKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppGrid.SelectedItems.Count != 1 || AppGrid.SelectedItem is not InstalledApplication application)
+        {
+            MessageBox.Show(this, "Select exactly one program first.",
+                "Open uninstall registry key", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            RegistryEditorService.Open(application);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, $"The uninstall registry key could not be opened.\n\n{exception.Message}",
+                "Registry Editor error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void ExportInventory_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog

@@ -1,6 +1,6 @@
 # Nexa Uninstaller
 
-**Version 0.2.0 — preview release**
+**Version 0.2.1 — preview release**
 
 Nexa Uninstaller is an open-source Windows software manager and uninstaller built with .NET 8 and WPF. It helps you discover registered desktop apps, run their uninstallers, review supported leftover candidates, and manage registry backups.
 
@@ -12,7 +12,7 @@ Nexa is an early preview, and several planned capabilities are not implemented y
 
 | Requirement area | Status | Implemented behavior and remaining gaps |
 |---|---|---|
-| Application discovery (FR-APP) | Partial | Reads per-user and machine uninstall registrations in 32-bit and 64-bit registry views; shows name, publisher, version, date, estimated size, install location, and uninstall command; displays the registered application icon when available and initials otherwise; filters system components; searches, refreshes, sorts by column, opens install folders, and exports CSV. Opening the uninstall key in Registry Editor is not implemented. |
+| Application discovery (FR-APP) | Complete | Reads per-user and machine uninstall registrations in 32-bit and 64-bit registry views; shows name, publisher, version, date, estimated size, install location, and uninstall command; displays the registered application icon when available and initials otherwise; filters system components; searches, refreshes, sorts by column, opens install folders, exports CSV, and opens the selected uninstall registration in Registry Editor. |
 | Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, a privacy-disclosed GitHub issue form, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
 | Standard uninstall (FR-UN) | Partial | Runs the registered interactive uninstall command after confirmation, waits for its process, reports common cancel/reboot exit codes, prevents a second click while it runs, and records results. It cannot reliably identify every vendor's cancellation/partial-failure semantics, uninstall across accounts, or detect all reboot requirements. |
 | Quick and batch uninstall | Partial | Quick mode uses only a registered `QuietUninstallString` after a warning and confirmation. Batch mode runs selected registered uninstallers sequentially, continues after individual launch failures, and summarizes outcomes. Batch leftover review remains a per-application action. |
