@@ -2,7 +2,11 @@
 
 **Version 0.2.0 — preview release**
 
-Nexa Uninstaller is an independent Windows software-management application built with .NET 8 and WPF. This release implements a safe, useful core and documents the current status of the broader product requirements.
+Nexa Uninstaller is an open-source Windows software manager and uninstaller built with .NET 8 and WPF. It helps you discover registered desktop apps, run their uninstallers, review supported leftover candidates, and manage registry backups.
+
+Nexa is an early preview, and several planned capabilities are not implemented yet; the status tables below describe exactly what works today.
+
+**Want to build it with me?** Contributions, bug reports, ideas, testing, and pull requests are welcome. Start with a [GitHub issue](https://github.com/tharinduxd0/Nexa-Uninstaller/issues) and see [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ## Functional requirements review
 
@@ -105,6 +109,15 @@ The functional matrix and capability checklist describe the current conformance 
 ## UI design
 
 The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, a privacy-disclosed GitHub issue form, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
+
+## Contributing
+
+Contributions are welcome. Please open an issue before making a large change so we can agree on the scope and safety implications first. For pull requests:
+
+- Keep changes focused and explain user-visible behavior.
+- Build on Windows with the .NET 8 SDK and run the smoke tests.
+- Add or update tests for behavior changes and keep the feature-status documentation accurate.
+- Do not include credentials, private user data, or unredacted diagnostic reports.
 
 ## Build, run, and test
 
