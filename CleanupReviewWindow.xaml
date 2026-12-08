@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Review leftovers" Height="610" Width="980" MinHeight="460" MinWidth="720"
-        WindowStartupLocation="CenterOwner" Background="#F4F7FB" FontFamily="Segoe UI">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" FontFamily="Segoe UI">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -10,16 +10,16 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,14">
-            <TextBlock x:Name="ReviewTitle" Text="Review possible leftovers" FontSize="22" FontWeight="Bold" Foreground="#172033"/>
+            <TextBlock x:Name="ReviewTitle" Text="Review possible leftovers" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource InkBrush}"/>
             <TextBlock x:Name="ReviewDescription" Text="Candidates start unchecked. Exact-name matches are not proof that an item belongs only to this application."
-                       Foreground="#68758B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                       Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <TextBlock Text="Selected folders go to the Recycle Bin. Registry keys are exported and integrity-checked before removal."
-                       Foreground="#68758B" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                       Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock Text="A registered uninstall record only controls whether the application remains listed; removing it does not uninstall program files or stop running components."
-                       Foreground="#8A5B24" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                       Foreground="{DynamicResource WarningHeadingBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <Border Grid.Row="1" Background="White" CornerRadius="10" BorderBrush="#E6EAF1" BorderThickness="1">
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
             <DataGrid x:Name="CandidateGrid" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="False"
                       SelectionMode="Single" GridLinesVisibility="None" HeadersVisibility="Column" BorderThickness="0"
                       RowHeight="55" ColumnHeaderHeight="40" Background="Transparent">
@@ -33,8 +33,8 @@
         </Border>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="Cancel" Click="Cancel_Click" Background="White" Foreground="#47536B" Margin="0,0,8,0"/>
-            <Button Content="Continue with selected" Click="Continue_Click" Background="#5267E8" Foreground="White"/>
+            <Button Content="Cancel" Click="Cancel_Click" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}" Margin="0,0,8,0"/>
+            <Button Content="Continue with selected" Click="Continue_Click" Background="{DynamicResource AccentBrush}" Foreground="White"/>
         </StackPanel>
     </Grid>
 </Window>

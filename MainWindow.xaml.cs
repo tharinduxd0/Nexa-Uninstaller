@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using NexaUninstaller.Models;
 using NexaUninstaller.Services;
 
@@ -21,6 +23,7 @@ public partial class MainWindow : Window
     private IReadOnlyList<InstalledApplication> _applications = [];
     private IReadOnlyList<UninstallRecord> _history = [];
     private bool _isUninstallRunning;
+    private bool _isInventoryRefreshing;
     private bool _isLoadingSettings;
 
     public MainWindow()
@@ -32,7 +35,7 @@ public partial class MainWindow : Window
         UpdateSystemDetailsPreviewVisibility();
         LoadSettings();
         LoadHistory();
-        RefreshApplications();
+        _ = RefreshApplicationsAsync();
     }
 
     private void LoadSettings()
@@ -41,19 +44,139 @@ public partial class MainWindow : Window
         try
         {
             _settingsService.Load();
-            AutoCleanupCheckBox.IsChecked = _settingsService.AutomaticCleanupEnabled;
-            UpdateAutomaticCleanupStatus();
+            SyncSettingsControls();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            AutoCleanupCheckBox.IsChecked = false;
-            AutoCleanupStatusText.Text = "Off — the saved preference could not be read.";
-            MessageBox.Show(this, $"Nexa could not read its settings. Automatic cleanup remains off.\n\n{exception.Message}",
+            SyncSettingsControls();
+            MessageBox.Show(this, $"Nexa could not read its saved settings. Default settings are active.\n\n{exception.Message}",
                 "Settings error", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
             _isLoadingSettings = false;
+        }
+    }
+
+    private void SyncSettingsControls()
+    {
+        AutoCleanupCheckBox.IsChecked = _settingsService.AutomaticCleanupEnabled;
+        SelectComboItem(ThemeComboBox, _settingsService.Theme);
+        SelectComboItem(AccentColorComboBox, _settingsService.AccentColor);
+        ThemeService.Apply(_settingsService.Theme, _settingsService.AccentColor);
+        UpdateAutomaticCleanupStatus();
+    }
+
+    private static void SelectComboItem(ComboBox comboBox, string tag)
+    {
+        comboBox.SelectedItem = comboBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"The configured option '{tag}' is not available.");
+    }
+
+    private void AppearanceSetting_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettings || !IsInitialized)
+        {
+            return;
+        }
+
+        var theme = (ThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? _settingsService.Theme;
+        var accentColor = (AccentColorComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? _settingsService.AccentColor;
+        try
+        {
+            _settingsService.SaveAppearance(theme, accentColor);
+            ThemeService.Apply(_settingsService.Theme, _settingsService.AccentColor);
+            AppearanceStatusText.Text = $"{_settingsService.Theme} theme and {_settingsService.AccentColor} accent saved.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"The appearance settings could not be saved.\n\n{exception.Message}",
+                "Settings error", MessageBoxButton.OK, MessageBoxImage.Error);
+            _isLoadingSettings = true;
+            try
+            {
+                SelectComboItem(ThemeComboBox, _settingsService.Theme);
+                SelectComboItem(AccentColorComboBox, _settingsService.AccentColor);
+                ThemeService.Apply(_settingsService.Theme, _settingsService.AccentColor);
+            }
+            finally
+            {
+                _isLoadingSettings = false;
+            }
+        }
+    }
+
+    private void ExportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Nexa settings",
+            Filter = "JSON settings file (*.json)|*.json",
+            FileName = "nexa-settings.json",
+            DefaultExt = ".json",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            _settingsService.ExportSettings(dialog.FileName);
+            AppearanceStatusText.Text = $"Settings exported to {dialog.FileName}.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            MessageBox.Show(this, $"Settings could not be exported.\n\n{exception.Message}",
+                "Settings export error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ImportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import Nexa settings",
+            Filter = "JSON settings file (*.json)|*.json",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var imported = _settingsService.ReadSettingsFile(dialog.FileName);
+            var cleanupWarning = imported.AutomaticCleanupEnabled
+                ? "\n\nThis file also enables automatic cleanup. Future successful uninstalls may remove supported exact-name candidates without showing the review list."
+                : "\n\nAutomatic cleanup remains off.";
+            if (MessageBox.Show(this,
+                    $"Importing will replace Nexa's current preferences with the selected settings file.{cleanupWarning}\n\nContinue?",
+                    "Confirm settings import", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            _settingsService.ApplySettings(imported);
+            _isLoadingSettings = true;
+            try
+            {
+                SyncSettingsControls();
+                AppearanceStatusText.Text = $"Imported settings from {Path.GetFileName(dialog.FileName)}.";
+            }
+            finally
+            {
+                _isLoadingSettings = false;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            MessageBox.Show(this, $"Settings could not be imported.\n\n{exception.Message}",
+                "Settings import error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -102,23 +225,59 @@ public partial class MainWindow : Window
             : "Off — candidates will be shown for review.";
     }
 
-    private void RefreshApplications()
+    private async Task RefreshApplicationsAsync()
     {
+        if (_isInventoryRefreshing)
+        {
+            return;
+        }
+
+        _isInventoryRefreshing = true;
+        RefreshButton.IsEnabled = false;
+        SetOperationProgress("Refreshing installed application inventory…", indeterminate: true);
         try
         {
-            _applications = _discoveryService.Discover();
+            _applications = await Task.Run(_discoveryService.Discover);
             ApplySearch();
             AppCountText.Text = _applications.Count.ToString();
             PublisherCountText.Text = _applications.Select(application => application.Publisher)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Count().ToString();
             HistoryCountText.Text = _history.Count.ToString();
+            CompleteOperationProgress($"Inventory refreshed: {_applications.Count} registered program(s).");
             LastUpdatedText.Text = $"Updated {DateTime.Now:h:mm tt}";
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
         {
+            LastUpdatedText.Text = "Inventory error";
+            CompleteOperationProgress("Inventory refresh failed.");
             MessageBox.Show(this, $"The application inventory could not be read.\n\n{exception.Message}",
                 "Inventory error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally
+        {
+            _isInventoryRefreshing = false;
+            UpdateActionAvailability();
+        }
+    }
+
+    private void SetOperationProgress(string message, int? current = null, int? total = null, bool indeterminate = false)
+    {
+        LastUpdatedText.Text = message;
+        PageFooterText.Text = message;
+        OperationProgressBar.Visibility = Visibility.Visible;
+        OperationProgressBar.IsIndeterminate = indeterminate;
+        OperationProgressBar.Value = !indeterminate && total is > 0
+            ? Math.Clamp(current.GetValueOrDefault() * 100d / total.Value, 0, 100)
+            : 0;
+    }
+
+    private void CompleteOperationProgress(string message)
+    {
+        LastUpdatedText.Text = message;
+        PageFooterText.Text = message;
+        OperationProgressBar.IsIndeterminate = false;
+        OperationProgressBar.Value = 0;
+        OperationProgressBar.Visibility = Visibility.Collapsed;
     }
 
     private void ApplySearch()
@@ -201,6 +360,7 @@ public partial class MainWindow : Window
         }
 
         UninstallButtonEnabled(false);
+        SetOperationProgress($"Preparing {applications.Count} uninstall operation(s)…", 0, applications.Count);
         var attempts = new List<UninstallAttempt>();
         string? historySaveError = null;
         try
@@ -208,9 +368,12 @@ public partial class MainWindow : Window
             for (var index = 0; index < applications.Count; index++)
             {
                 var application = applications[index];
-                LastUpdatedText.Text = applications.Count == 1
-                    ? $"Starting {application.Name}…"
-                    : $"Uninstalling {index + 1} of {applications.Count}: {application.Name}";
+                SetOperationProgress(applications.Count == 1
+                        ? $"Running uninstaller: {application.Name}…"
+                        : $"Running uninstaller {index + 1} of {applications.Count}: {application.Name}…",
+                    index,
+                    applications.Count,
+                    indeterminate: true);
 
                 UninstallAttempt attempt;
                 try
@@ -224,6 +387,8 @@ public partial class MainWindow : Window
                 }
 
                 attempts.Add(attempt);
+                SetOperationProgress($"Processed {index + 1} of {applications.Count}: {application.Name}",
+                    index + 1, applications.Count);
                 if (historySaveError is null)
                 {
                     try
@@ -245,7 +410,7 @@ public partial class MainWindow : Window
             }
 
             LoadHistory();
-            RefreshApplications();
+            await RefreshApplicationsAsync();
             var summary = BuildUninstallSummary(attempts, batch);
             if (historySaveError is not null)
             {
@@ -267,6 +432,7 @@ public partial class MainWindow : Window
         finally
         {
             UninstallButtonEnabled(true);
+            CompleteOperationProgress($"Uninstall run finished for {applications.Count} program(s).");
         }
     }
 
@@ -330,11 +496,11 @@ public partial class MainWindow : Window
         }
 
         ScanButton.IsEnabled = false;
-        LastUpdatedText.Text = "Scanning application-data locations…";
+        SetOperationProgress("Scanning supported application-data locations…", indeterminate: true);
         try
         {
             var candidates = await Task.Run(() => _leftoverPreviewService.FindCandidates(application));
-            LastUpdatedText.Text = $"Preview found {candidates.Count} candidate(s)";
+            CompleteOperationProgress($"Leftover scan finished: {candidates.Count} candidate(s).");
             ShowCandidatePreview(application, candidates);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -342,6 +508,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"The leftover preview could not be completed.\n\n{exception.Message}",
                 "Preview error", MessageBoxButton.OK, MessageBoxImage.Error);
             LastUpdatedText.Text = "Preview failed";
+            CompleteOperationProgress("Leftover scan failed.");
         }
         finally
         {
@@ -354,16 +521,18 @@ public partial class MainWindow : Window
         IReadOnlyList<CleanupCandidate> candidates;
         try
         {
-            LastUpdatedText.Text = "Checking for possible leftovers…";
+            SetOperationProgress("Checking supported locations for possible leftovers…", indeterminate: true);
             candidates = await Task.Run(() => _leftoverPreviewService.FindCandidates(application));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, $"The leftover scan could not be completed.\n\n{exception.Message}",
                 "Leftover scan error", MessageBoxButton.OK, MessageBoxImage.Error);
+            CompleteOperationProgress("Leftover scan failed.");
             return;
         }
 
+        CompleteOperationProgress($"Leftover scan finished: {candidates.Count} candidate(s).");
         if (candidates.Count == 0)
         {
             MessageBox.Show(this, "No exact-name candidates were found in the supported application-data locations.",
@@ -397,10 +566,11 @@ public partial class MainWindow : Window
         }
 
         UninstallButtonEnabled(false);
-        LastUpdatedText.Text = $"Finding limited cleanup candidates for {application.Name}…";
+        SetOperationProgress($"Finding limited cleanup candidates for {application.Name}…", indeterminate: true);
         try
         {
             var candidates = await Task.Run(() => _leftoverPreviewService.FindForcedRemovalCandidates(application));
+            CompleteOperationProgress($"Forced cleanup review found {candidates.Count} candidate(s).");
             if (candidates.Count == 0)
             {
                 MessageBox.Show(this, "No safe, supported candidates were found. Nothing was changed.",
@@ -414,6 +584,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, $"The forced-cleanup candidate review could not be completed.\n\n{exception.Message}",
                 "Force cleanup error", MessageBoxButton.OK, MessageBoxImage.Error);
+            CompleteOperationProgress("Forced cleanup candidate scan failed.");
         }
         finally
         {
@@ -462,11 +633,14 @@ public partial class MainWindow : Window
 
         var removed = new List<string>();
         var failures = new List<string>();
-        LastUpdatedText.Text = automatic
-            ? $"Automatically cleaning {selected.Count} exact-name candidate(s)…"
-            : $"Cleaning {selected.Count} reviewed candidate(s)…";
-        foreach (var candidate in selected)
+        SetOperationProgress(automatic
+            ? $"Automatically cleaning {selected.Count} candidate(s)…"
+            : $"Cleaning {selected.Count} reviewed candidate(s)…", 0, selected.Count);
+        for (var index = 0; index < selected.Count; index++)
         {
+            var candidate = selected[index];
+            SetOperationProgress($"Processing cleanup item {index + 1} of {selected.Count}: {candidate.Type}",
+                index, selected.Count);
             try
             {
                 await Task.Run(() => _cleanupService.Remove(candidate, application));
@@ -476,6 +650,9 @@ public partial class MainWindow : Window
             {
                 failures.Add($"{candidate.Location}: {exception.Message}");
             }
+
+            SetOperationProgress($"Processed cleanup item {index + 1} of {selected.Count}: {candidate.Type}",
+                index + 1, selected.Count);
         }
 
         var summary = $"Processed: {selected.Count}\nRemoved or recycled: {removed.Count}\nFailed: {failures.Count}";
@@ -494,6 +671,7 @@ public partial class MainWindow : Window
         }
 
         var title = automatic ? "Automatic cleanup results" : "Cleanup results";
+        CompleteOperationProgress($"Cleanup finished: {removed.Count} removed or recycled; {failures.Count} failed.");
         MessageBox.Show(this, summary, failures.Count == 0 ? title : $"{title} — partial",
             MessageBoxButton.OK, failures.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
         try
@@ -512,7 +690,7 @@ public partial class MainWindow : Window
                 "History could not be saved", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        RefreshApplications();
+        await RefreshApplicationsAsync();
     }
 
     private void ShowCandidatePreview(InstalledApplication application, IReadOnlyList<CleanupCandidate> candidates)
@@ -577,6 +755,121 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"The uninstall registry key could not be opened.\n\n{exception.Message}",
                 "Registry Editor error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void Print_Click(object sender, RoutedEventArgs e)
+    {
+        var printingHistory = HistoryPanel.Visibility == Visibility.Visible;
+        var title = printingHistory ? "Nexa Uninstaller — uninstall history" : "Nexa Uninstaller — installed programs";
+        var headers = printingHistory
+            ? new[] { "Application", "Date", "Result" }
+            : new[] { "Application", "Publisher", "Version", "Installed", "Size" };
+        var rows = printingHistory
+            ? HistoryGrid.Items.OfType<UninstallRecord>()
+                .Select(record => new[] { record.ApplicationName, record.DisplayDate, record.Result }).ToArray()
+            : AppGrid.Items.OfType<InstalledApplication>()
+                .Select(application => new[]
+                {
+                    application.Name,
+                    application.Publisher,
+                    application.Version,
+                    application.DisplayInstallDate,
+                    application.DisplaySize
+                }).ToArray();
+
+        if (rows.Length == 0)
+        {
+            MessageBox.Show(this, "There are no rows in the current view to print.",
+                "Print view", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var document = CreatePrintDocument(title, headers, rows);
+            var dialog = new PrintDialog();
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, title);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or System.ComponentModel.Win32Exception or System.Printing.PrintSystemException)
+        {
+            MessageBox.Show(this, $"The current view could not be printed.\n\n{exception.Message}",
+                "Print error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static FlowDocument CreatePrintDocument(string title, IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
+    {
+        var document = new FlowDocument
+        {
+            FontFamily = new FontFamily("Segoe UI"),
+            FontSize = 9,
+            PagePadding = new Thickness(32)
+        };
+        document.Blocks.Add(new Paragraph(new Run(title))
+        {
+            FontSize = 18,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        document.Blocks.Add(new Paragraph(new Run($"Generated {DateTime.Now:g} · {rows.Count} row(s)"))
+        {
+            Foreground = Brushes.DimGray,
+            Margin = new Thickness(0, 0, 0, 14)
+        });
+
+        var table = new Table { CellSpacing = 0 };
+        foreach (var _ in headers)
+        {
+            table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
+        var headerGroup = new TableRowGroup();
+        var headerRow = new TableRow { Background = Brushes.LightGray };
+        foreach (var header in headers)
+        {
+            headerRow.Cells.Add(CreatePrintCell(header, header: true));
+        }
+
+        headerGroup.Rows.Add(headerRow);
+        table.RowGroups.Add(headerGroup);
+
+        var bodyGroup = new TableRowGroup();
+        foreach (var values in rows)
+        {
+            var row = new TableRow();
+            foreach (var value in values)
+            {
+                row.Cells.Add(CreatePrintCell(value, header: false));
+            }
+
+            bodyGroup.Rows.Add(row);
+        }
+
+        table.RowGroups.Add(bodyGroup);
+        document.Blocks.Add(table);
+        return document;
+    }
+
+    private static TableCell CreatePrintCell(string value, bool header)
+    {
+        var paragraph = new Paragraph(new Run(value)) { Margin = new Thickness(0) };
+        if (header)
+        {
+            paragraph.FontWeight = FontWeights.Bold;
+        }
+
+        return new TableCell(paragraph)
+        {
+            Padding = new Thickness(5),
+            BorderBrush = Brushes.LightGray,
+            BorderThickness = new Thickness(0, 0, 1, 1)
+        };
     }
 
     private void ExportInventory_Click(object sender, RoutedEventArgs e)
@@ -671,7 +964,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
         {
@@ -681,7 +974,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.F5)
         {
-            RefreshApplications();
+            await RefreshApplicationsAsync();
             e.Handled = true;
         }
         else if (e.Key == Key.Delete && AppGrid.IsKeyboardFocusWithin)
@@ -725,13 +1018,14 @@ public partial class MainWindow : Window
         }
 
         ForceCleanupButton.IsEnabled = !_isUninstallRunning && application is not null;
+        RefreshButton.IsEnabled = !_isUninstallRunning && !_isInventoryRefreshing;
         OpenLocationButton.IsEnabled = application is not null
             && !string.IsNullOrWhiteSpace(application.InstallLocation)
             && Directory.Exists(application.InstallLocation);
         ScanButton.IsEnabled = application is not null && !_isUninstallRunning;
     }
 
-    private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshApplications();
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshApplicationsAsync();
 
     private void LoadHistory()
     {
@@ -769,6 +1063,12 @@ public partial class MainWindow : Window
     {
         ShowPage(CleanupSettingsPanel, "Cleanup settings", "Choose whether supported leftovers are reviewed or cleaned automatically.",
             "Automatic cleanup is optional and limited to supported exact-name candidates.", CleanupSettingsNav);
+    }
+
+    private void GeneralSettingsNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(GeneralSettingsPanel, "Appearance & settings", "Personalize Nexa and move your preferences between installations.",
+            "Settings files contain local preferences only; imported automatic cleanup remains subject to confirmation.", GeneralSettingsNav);
     }
 
     private void AdvancedToolsNav_Click(object sender, RoutedEventArgs e)
@@ -831,8 +1131,13 @@ public partial class MainWindow : Window
         ProgramsPanel.Visibility = activePanel == ProgramsPanel ? Visibility.Visible : Visibility.Collapsed;
         HistoryPanel.Visibility = activePanel == HistoryPanel ? Visibility.Visible : Visibility.Collapsed;
         CleanupSettingsPanel.Visibility = activePanel == CleanupSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
+        GeneralSettingsPanel.Visibility = activePanel == GeneralSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
         AdvancedToolsPanel.Visibility = activePanel == AdvancedToolsPanel ? Visibility.Visible : Visibility.Collapsed;
         ReportProblemPanel.Visibility = activePanel == ReportProblemPanel ? Visibility.Visible : Visibility.Collapsed;
+        PrintButton.Visibility = activePanel == ProgramsPanel || activePanel == HistoryPanel
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        RefreshButton.Visibility = activePanel == ProgramsPanel ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = title;
         PageSubtitle.Text = subtitle;
         PageFooterText.Text = footer;
@@ -849,7 +1154,7 @@ public partial class MainWindow : Window
     {
         var inactiveBackground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Transparent);
         var inactiveForeground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(182, 190, 210));
-        foreach (var button in new[] { ProgramsNav, HistoryNav, BackupNav, CleanupSettingsNav, AdvancedToolsNav, ReportProblemNav })
+        foreach (var button in new[] { ProgramsNav, HistoryNav, BackupNav, CleanupSettingsNav, GeneralSettingsNav, AdvancedToolsNav, ReportProblemNav })
         {
             button.Background = inactiveBackground;
             button.Foreground = inactiveForeground;

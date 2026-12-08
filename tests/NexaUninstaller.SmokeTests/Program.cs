@@ -13,6 +13,7 @@ var checks = new List<(string Name, Action Run)>
     ("Bug report opens a structured form with consent-gated details", TestBugReport),
     ("Quick uninstall selects only the registered quiet command", TestUninstallCommandSelection),
     ("Automatic cleanup preference persists and defaults off", TestAutomaticCleanupSetting),
+    ("Settings import and export preserve validated preferences", TestSettingsImportExport),
     ("Forced cleanup restricts folders and uninstall records to the selected application", TestForcedCleanupGuards),
     ("Leftover scanner restricts folder candidates to exact app-data children", TestFolderCandidateGuard),
     ("Registry cleanup backs up, deletes, and restores a test key", TestRegistryBackupRoundTrip)
@@ -266,6 +267,68 @@ static void TestAutomaticCleanupSetting()
                 throw new InvalidOperationException("Invalid settings must not enable automatic cleanup.");
             }
         }
+    }
+    finally
+    {
+        if (Directory.Exists(temporaryRoot))
+        {
+            Directory.Delete(temporaryRoot, recursive: true);
+        }
+    }
+}
+
+static void TestSettingsImportExport()
+{
+    var temporaryRoot = Path.Combine(Path.GetTempPath(), $"NexaSettingsTransferSmoke-{Guid.NewGuid():N}");
+    try
+    {
+        var source = new SettingsService(Path.Combine(temporaryRoot, "source"));
+        source.Load();
+        source.SaveAppearance("Dark", "#0F766E");
+        source.SaveAutomaticCleanupEnabled(true);
+
+        var exportPath = Path.Combine(temporaryRoot, "nexa-settings.json");
+        source.ExportSettings(exportPath);
+        var destination = new SettingsService(Path.Combine(temporaryRoot, "destination"));
+        var imported = destination.ReadSettingsFile(exportPath);
+        if (!imported.AutomaticCleanupEnabled || imported.Theme != "Dark" || imported.AccentColor != "#0F766E")
+        {
+            throw new InvalidOperationException("Export did not preserve all supported settings.");
+        }
+
+        destination.ApplySettings(imported);
+        var reloaded = new SettingsService(Path.Combine(temporaryRoot, "destination"));
+        reloaded.Load();
+        if (!reloaded.AutomaticCleanupEnabled || reloaded.Theme != "Dark" || reloaded.AccentColor != "#0F766E")
+        {
+            throw new InvalidOperationException("Imported settings were not persisted.");
+        }
+
+        var legacyRoot = Path.Combine(temporaryRoot, "legacy");
+        var legacyDirectory = Path.Combine(legacyRoot, "NexaUninstaller");
+        Directory.CreateDirectory(legacyDirectory);
+        File.WriteAllText(Path.Combine(legacyDirectory, "settings.json"), """{"AutomaticCleanupEnabled":true}""");
+        var legacy = new SettingsService(legacyRoot);
+        legacy.Load();
+        if (!legacy.AutomaticCleanupEnabled || legacy.Theme != SettingsService.DefaultTheme
+            || legacy.AccentColor != SettingsService.DefaultAccentColor)
+        {
+            throw new InvalidOperationException("Legacy settings did not load with safe appearance defaults.");
+        }
+
+        var invalidPath = Path.Combine(temporaryRoot, "invalid-settings.json");
+        File.WriteAllText(invalidPath,
+            """{"SchemaVersion":1,"AutomaticCleanupEnabled":false,"Theme":"System","AccentColor":"#FFFFFF"}""");
+        try
+        {
+            destination.ReadSettingsFile(invalidPath);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Unsupported imported settings were accepted.");
     }
     finally
     {

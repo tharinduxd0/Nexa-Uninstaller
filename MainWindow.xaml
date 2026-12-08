@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:converters="clr-namespace:NexaUninstaller.Converters"
         Title="Nexa Uninstaller" Height="900" Width="1440" MinHeight="700" MinWidth="1100"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource CanvasBrush}"
-        FontFamily="Segoe UI" Foreground="{StaticResource InkBrush}"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasBrush}"
+        FontFamily="Segoe UI" Foreground="{DynamicResource InkBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <converters:ApplicationIconConverter x:Key="ApplicationIconConverter"/>
@@ -24,7 +24,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0" Margin="22,24,18,26">
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="38" Height="38" CornerRadius="12" Background="#5969EF">
+                        <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource AccentBrush}">
                             <TextBlock Text="N" Foreground="White" FontSize="21" FontWeight="Bold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -66,6 +66,13 @@
                             <TextBlock Text="Cleanup settings" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="GeneralSettingsNav" Click="GeneralSettingsNav_Click" Background="Transparent" Foreground="#B6BED2"
+                            HorizontalContentAlignment="Left" Margin="12,0,12,5" Padding="13,11">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="◐" FontSize="16" Width="28"/>
+                            <TextBlock Text="Appearance &amp; settings" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="AdvancedToolsNav" Click="AdvancedToolsNav_Click" Background="Transparent" Foreground="#B6BED2"
                             HorizontalContentAlignment="Left" Margin="12,0,12,5" Padding="13,11">
                         <StackPanel Orientation="Horizontal">
@@ -105,12 +112,16 @@
                 <StackPanel>
                     <TextBlock x:Name="PageTitle" Text="Installed programs" FontSize="25" FontWeight="Bold"/>
                     <TextBlock x:Name="PageSubtitle" Text="Review software registered on this PC and manage uninstallers."
-                               Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,5,0,0"/>
+                               Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="LastUpdatedText" Text="Ready" Foreground="{StaticResource MutedBrush}"
+                    <TextBlock x:Name="LastUpdatedText" Text="Ready" Foreground="{DynamicResource MutedBrush}"
                                VerticalAlignment="Center" Margin="0,0,14,0" FontSize="11"/>
-                    <Button Click="Refresh_Click" Background="White" Foreground="#47536B" BorderBrush="{StaticResource BorderBrushSoft}"
+                    <Button x:Name="PrintButton" Click="Print_Click" Background="{DynamicResource SurfaceBrush}"
+                            Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
+                            BorderThickness="1" Content="Print view" Padding="13,9" Margin="0,0,8,0"/>
+                    <Button x:Name="RefreshButton" Click="Refresh_Click" Background="{DynamicResource SurfaceBrush}"
+                            Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
                             BorderThickness="1" Content="↻  Refresh" Padding="13,9"/>
                 </StackPanel>
             </Grid>
@@ -121,33 +132,33 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="White" CornerRadius="12" Padding="18" Margin="0,0,10,0"
-                        BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="18" Margin="0,0,10,0"
+                        BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="REGISTERED APPS" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="REGISTERED APPS" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock x:Name="AppCountText" Text="0" FontSize="25" FontWeight="Bold"/>
-                            <TextBlock Text=" found" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
+                            <TextBlock Text=" found" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Background="White" CornerRadius="12" Padding="18" Margin="5,0"
-                        BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="18" Margin="5,0"
+                        BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="PUBLISHERS" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="PUBLISHERS" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock x:Name="PublisherCountText" Text="0" FontSize="25" FontWeight="Bold"/>
-                            <TextBlock Text=" represented" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
+                            <TextBlock Text=" represented" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Background="White" CornerRadius="12" Padding="18" Margin="10,0,0,0"
-                        BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="18" Margin="10,0,0,0"
+                        BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="HISTORY ENTRIES" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="HISTORY ENTRIES" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock x:Name="HistoryCountText" Text="0" FontSize="25" FontWeight="Bold"/>
-                            <TextBlock Text=" recorded" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
+                            <TextBlock Text=" recorded" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -168,8 +179,8 @@
                                  TextChanged="SearchBox_TextChanged" ToolTip="Search by application, publisher, or version"
                                  AutomationProperties.Name="Search installed software"
                                  AutomationProperties.HelpText="Search by application name, publisher, or version"/>
-                        <TextBlock Text="⌕" FontSize="20" Foreground="#8A94A8" Margin="12,5,0,0" IsHitTestVisible="False"/>
-                        <TextBlock Text="Search name, publisher, version" Foreground="#9AA3B3" FontSize="11"
+                        <TextBlock Text="⌕" FontSize="20" Foreground="{DynamicResource MutedBrush}" Margin="12,5,0,0" IsHitTestVisible="False"/>
+                        <TextBlock Text="Search name, publisher, version" Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                    Margin="38,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -186,25 +197,25 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="OpenLocationButton" Click="OpenLocation_Click" Content="Open folder" Background="White" Foreground="#47536B"
-                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0"/>
-                            <Button Click="ExportInventory_Click" Content="Export" Background="White" Foreground="#47536B"
-                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0"/>
-                            <Button Click="Scan_Click" Content="Preview leftovers" Background="White" Foreground="#47536B"
-                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0" x:Name="ScanButton"/>
+                            <Button x:Name="OpenLocationButton" Click="OpenLocation_Click" Content="Open folder" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0"/>
+                            <Button Click="ExportInventory_Click" Content="Export" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0"/>
+                            <Button Click="Scan_Click" Content="Preview leftovers" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,8,0" x:Name="ScanButton"/>
                             <Button x:Name="ForceCleanupButton" Click="ForcedCleanup_Click" Content="Force cleanup"
-                                    Background="White" Foreground="#47536B" BorderBrush="{StaticResource BorderBrushSoft}"
+                                    Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
                                     BorderThickness="1" Margin="0,0,8,0"
                                     ToolTip="Review exact-match candidates only; this does not run or replace the program's uninstaller."/>
                             <Button x:Name="BatchUninstallButton" Click="BatchUninstall_Click" Content="Batch uninstall"
-                                    Background="White" Foreground="#47536B" BorderBrush="{StaticResource BorderBrushSoft}"
+                                    Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
                                     BorderThickness="1" Margin="0,0,8,0"
                                     ToolTip="Runs selected registered uninstallers one at a time."/>
                             <Button x:Name="QuickUninstallButton" Click="QuickUninstall_Click" Content="Quick uninstall"
-                                    Background="White" Foreground="#47536B" BorderBrush="{StaticResource BorderBrushSoft}"
+                                    Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource BorderBrushSoft}"
                                     BorderThickness="1" Margin="0,0,8,0"
                                     ToolTip="Uses the selected application's registered quiet uninstall command."/>
-                            <Button x:Name="UninstallButton" Click="Uninstall_Click" Content="Uninstall selected" Background="{StaticResource AccentBrush}" Foreground="White"/>
+                            <Button x:Name="UninstallButton" Click="Uninstall_Click" Content="Uninstall selected" Background="{DynamicResource AccentBrush}" Foreground="White"/>
                         </StackPanel>
                     </Grid>
 
@@ -213,7 +224,7 @@
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <Border Grid.Row="0" Background="White" CornerRadius="12" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="12" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
                             <DataGrid x:Name="AppGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                       CanUserDeleteRows="False" SelectionMode="Extended" SelectionUnit="FullRow"
                                       GridLinesVisibility="None" HeadersVisibility="Column" Background="Transparent"
@@ -237,14 +248,14 @@
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Resources>
                                     <Style TargetType="DataGridRow">
-                                        <Setter Property="Background" Value="White"/>
-                                        <Setter Property="BorderBrush" Value="#F0F2F6"/>
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushSoft}"/>
                                         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                        <Setter Property="Foreground" Value="#283247"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
                                         <Style.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter Property="Background" Value="#F0F2FF"/>
-                                                <Setter Property="Foreground" Value="#283247"/>
+                                                <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
                                             </Trigger>
                                         </Style.Triggers>
                                     </Style>
@@ -255,8 +266,8 @@
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Grid Width="32" Height="32">
-                                                        <Border CornerRadius="9" Background="#EEF1FF">
-                                                            <TextBlock Text="{Binding Initials}" Foreground="#5267E8" FontWeight="Bold"
+                                                        <Border CornerRadius="9" Background="{DynamicResource AccentTintBrush}">
+                                                            <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
@@ -277,7 +288,7 @@
                                                     </Grid>
                                                     <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
                                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding RegistryScope}" Foreground="#9AA3B3" FontSize="10" Margin="0,3,0,0"/>
+                                                        <TextBlock Text="{Binding RegistryScope}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,3,0,0"/>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </DataTemplate>
@@ -290,7 +301,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
-                        <Border Grid.Row="1" Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}"
+                        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}"
                                 BorderThickness="1" Padding="14" Margin="0,10,0,0">
                             <Grid DataContext="{Binding SelectedItem, ElementName=AppGrid}">
                                 <Grid.ColumnDefinitions>
@@ -299,24 +310,24 @@
                                     <ColumnDefinition Width="2*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="SELECTED PROGRAM" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="SELECTED PROGRAM" Foreground="{DynamicResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
                                     <TextBlock Text="{Binding Name, TargetNullValue=Select a program}" FontSize="13" FontWeight="SemiBold"
                                                Margin="0,5,12,0" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Publisher}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,12,0"
+                                    <TextBlock Text="{Binding Publisher}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,12,0"
                                                TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="INSTALL LOCATION" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="INSTALL LOCATION" Foreground="{DynamicResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
                                     <TextBlock Text="{Binding DisplayInstallLocation}" FontSize="11" Margin="0,7,12,0"
                                                TextTrimming="CharacterEllipsis" ToolTip="{Binding InstallLocation}"/>
-                                    <TextBlock Text="{Binding RegistryScope}" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,5,12,0"/>
+                                    <TextBlock Text="{Binding RegistryScope}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,5,12,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="REGISTERED UNINSTALL COMMAND" Foreground="{StaticResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="REGISTERED UNINSTALL COMMAND" Foreground="{DynamicResource MutedBrush}" FontSize="9" FontWeight="Bold"/>
                                     <TextBlock Text="{Binding DisplayUninstallCommand}" FontSize="10" Margin="0,7,0,0"
                                                TextTrimming="CharacterEllipsis" ToolTip="{Binding UninstallCommand}"/>
                                     <TextBlock Text="The app starts this command only after you confirm."
-                                               Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,5,0,0"/>
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,5,0,0"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -324,7 +335,7 @@
                 </Grid>
 
                 <Grid x:Name="HistoryPanel" Visibility="Collapsed">
-                    <Border Background="White" CornerRadius="12" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1">
                         <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   GridLinesVisibility="None" HeadersVisibility="Column" Background="Transparent" BorderThickness="0"
                                   RowHeight="54" ColumnHeaderHeight="40">
@@ -340,25 +351,82 @@
                 <Grid x:Name="CleanupSettingsPanel" Visibility="Collapsed">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <Border Background="White" CornerRadius="12" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     Padding="24" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="AUTOMATION" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock Text="AUTOMATION" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                                     <TextBlock Text="Automatic cleanup after uninstall" FontSize="20" FontWeight="Bold" Margin="0,8,0,0"/>
                                     <TextBlock Text="When enabled, Nexa processes only the same conservative exact-name leftovers shown by the normal scan, and only after the registered uninstaller exits successfully and the app disappears from inventory."
-                                               Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                     <CheckBox x:Name="AutoCleanupCheckBox" Content="Automatically clean supported leftovers after uninstall"
                                               IsChecked="False" Checked="AutoCleanupCheckBox_Changed" Unchecked="AutoCleanupCheckBox_Changed"
                                               FontWeight="SemiBold" Margin="0,18,0,0"/>
                                     <TextBlock x:Name="AutoCleanupStatusText" Text="Off — candidates will be shown for review."
-                                               Foreground="#667187" FontSize="11" TextWrapping="Wrap" Margin="24,6,0,0"/>
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="24,6,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Background="#FFF9EC" CornerRadius="12" BorderBrush="#F0D8A5" BorderThickness="1" Padding="20">
+                            <Border Background="{DynamicResource WarningPanelBrush}" CornerRadius="12" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" Padding="20">
                                 <StackPanel>
-                                    <TextBlock Text="SAFETY DETAILS" Foreground="#8A5B24" FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock Text="SAFETY DETAILS" Foreground="{DynamicResource WarningHeadingBrush}" FontSize="10" FontWeight="Bold"/>
                                     <TextBlock Text="Folders go to the Recycle Bin. Registry keys are backed up and integrity-checked before removal. Matching names do not prove ownership; shared data may still be affected. Automatic cleanup is off by default and requires confirmation to enable."
-                                               Foreground="#765C32" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                               Foreground="{DynamicResource WarningTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <Grid x:Name="GeneralSettingsPanel" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Padding="24"
+                                    Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="APPEARANCE" Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock Text="Customize Nexa" FontSize="20" FontWeight="Bold" Margin="0,8,0,0"/>
+                                    <TextBlock Text="Choose a light or dark interface and an accent color. Your choices are saved locally."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                               TextWrapping="Wrap" Margin="0,8,0,16"/>
+                                    <TextBlock Text="Theme" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="ThemeComboBox" Width="220" HorizontalAlignment="Left"
+                                              SelectionChanged="AppearanceSetting_Changed">
+                                        <ComboBoxItem Content="Light" Tag="Light"/>
+                                        <ComboBoxItem Content="Dark" Tag="Dark"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Accent color" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                                    <ComboBox x:Name="AccentColorComboBox" Width="220" HorizontalAlignment="Left"
+                                              SelectionChanged="AppearanceSetting_Changed">
+                                        <ComboBoxItem Content="Blue" Tag="#5267E8"/>
+                                        <ComboBoxItem Content="Teal" Tag="#0F766E"/>
+                                        <ComboBoxItem Content="Orange" Tag="#C2410C"/>
+                                        <ComboBoxItem Content="Violet" Tag="#6D28D9"/>
+                                        <ComboBoxItem Content="Rose" Tag="#BE185D"/>
+                                        <ComboBoxItem Content="Green" Tag="#15803D"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="AppearanceStatusText" Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="11" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Padding="24">
+                                <StackPanel>
+                                    <TextBlock Text="SETTINGS FILE" Foreground="{DynamicResource MutedBrush}"
+                                               FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock Text="Export or import your Nexa preferences" FontSize="17"
+                                               FontWeight="SemiBold" Margin="0,8,0,0"/>
+                                    <TextBlock Text="Settings files include theme, accent color, and the automatic-cleanup preference. Review imported settings carefully before applying them."
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                               TextWrapping="Wrap" Margin="0,8,0,14"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Click="ExportSettings_Click" Content="Export settings"
+                                                Background="{DynamicResource AccentTintBrush}"
+                                                Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                                        <Button Click="ImportSettings_Click" Content="Import settings"
+                                                Background="{DynamicResource AccentTintBrush}"
+                                                Foreground="{DynamicResource AccentBrush}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -368,65 +436,65 @@
                 <Grid x:Name="AdvancedToolsPanel" Visibility="Collapsed">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="AVAILABLE NOW" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,10"/>
+                            <TextBlock Text="AVAILABLE NOW" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,10"/>
                             <UniformGrid Columns="2">
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="0,0,8,8">
                                     <StackPanel>
                                         <TextBlock Text="Quick uninstall" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Uses a registered quiet command, when available, after confirmation." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="Uses a registered quiet command, when available, after confirmation." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="8,0,0,8">
                                     <StackPanel>
                                         <TextBlock Text="Batch uninstall" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Select multiple registered programs on the Installed programs page to run their uninstallers sequentially." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="Select multiple registered programs on the Installed programs page to run their uninstallers sequentially." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="0,0,8,8">
                                     <StackPanel>
                                         <TextBlock Text="Force cleanup (limited)" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Reviews exact-name candidates and a narrowly validated registered install folder. It does not stop programs or guarantee a full uninstall." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="Reviews exact-name candidates and a narrowly validated registered install folder. It does not stop programs or guarantee a full uninstall." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="8,0,0,8">
                                     <StackPanel>
                                         <TextBlock Text="Backup manager" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="View and restore Nexa's integrity-checked registry backups." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="View and restore Nexa's integrity-checked registry backups." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="0,0,8,8">
                                     <StackPanel>
                                         <TextBlock Text="Automatic cleanup" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Optional and disabled by default. Configure it on the Cleanup settings page." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="Optional and disabled by default. Configure it on the Cleanup settings page." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                         Padding="18" Margin="8,0,0,8">
                                     <StackPanel>
                                         <TextBlock Text="Uninstall history" FontSize="15" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Review recent uninstall and cleanup outcomes stored locally." Foreground="{StaticResource MutedBrush}"
+                                        <TextBlock Text="Review recent uninstall and cleanup outcomes stored locally." Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </UniformGrid>
 
-                            <TextBlock Text="NOT YET AVAILABLE" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,14,0,10"/>
-                            <Border Background="#F8F9FC" CornerRadius="10" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Padding="18">
-                                <TextBlock Text="Installation monitoring and trace logs · Windows apps and browser extensions · Autorun manager and cleaners · Scan modes and all-account scanning · Windows tools and command-line operations · Portable mode and customizable themes"
-                                           Foreground="#667187" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="NOT YET AVAILABLE" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,14,0,10"/>
+                            <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1" Padding="18">
+                                <TextBlock Text="Installation monitoring and trace logs · Windows apps and browser extensions · Autorun manager and cleaners · Scan modes and all-account scanning · Windows tools and command-line operations · Portable mode and a custom theme designer"
+                                           Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                             </Border>
                             <TextBlock Text="Online licensing, remote databases, updates, and support are not connected. They require service endpoints and contracts and are not simulated here."
-                                       Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="2,12,2,0"/>
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="2,12,2,0"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -434,41 +502,49 @@
                 <Grid x:Name="ReportProblemPanel" Visibility="Collapsed">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <Border Background="White" CornerRadius="12" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
                                     Padding="24" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="SUPPORT" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock Text="SUPPORT" Foreground="{DynamicResource MutedBrush}" FontSize="10" FontWeight="Bold"/>
                                     <TextBlock Text="Report a problem" FontSize="20" FontWeight="Bold" Margin="0,8,0,0"/>
                                     <TextBlock Text="Continue to a structured GitHub bug report. Nexa can prefill your app and system details; describe what happened, review the report, and submit it while signed in."
-                                               Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                     <CheckBox x:Name="IncludeSystemDetailsCheckBox" Content="Prefill app and system details"
                                               IsChecked="True" Checked="IncludeSystemDetailsCheckBox_Changed"
                                               Unchecked="IncludeSystemDetailsCheckBox_Changed"
                                               FontWeight="SemiBold" Margin="0,18,0,0"/>
                                     <TextBlock Text="Nexa fills the Windows version/build, app version, language, and basic architecture/runtime details. Installation method is set to “Not sure” for you to correct. User name, device name, installed-app list, and file paths are not collected."
-                                               Foreground="#667187" FontSize="11" TextWrapping="Wrap" Margin="24,6,0,10"/>
-                                    <Border x:Name="SystemDetailsPreviewBorder" Background="#F8F9FC" CornerRadius="8" Padding="12">
-                                        <TextBlock x:Name="SystemDetailsPreviewText" FontSize="11" Foreground="#47536B"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="24,6,0,10"/>
+                                    <Border x:Name="SystemDetailsPreviewBorder" Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="12">
+                                        <TextBlock x:Name="SystemDetailsPreviewText" FontSize="11" Foreground="{DynamicResource InkBrush}"
                                                    TextWrapping="Wrap"/>
                                     </Border>
                                 </StackPanel>
                             </Border>
-                            <Border Background="#FFF9EC" CornerRadius="12" BorderBrush="#F0D8A5" BorderThickness="1" Padding="20"
+                            <Border Background="{DynamicResource WarningPanelBrush}" CornerRadius="12" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" Padding="20"
                                     Margin="0,0,0,14">
                                 <TextBlock Text="The GitHub repository is public. Opening the form sends the selected details to GitHub in the page request; an issue becomes public only if you submit it. Review or remove any prefilled details, and do not attach private information."
-                                           Foreground="#765C32" FontSize="12" TextWrapping="Wrap"/>
+                                           Foreground="{DynamicResource WarningTextBrush}" FontSize="12" TextWrapping="Wrap"/>
                             </Border>
                             <Button Click="OpenBugReport_Click" Content="Open bug report form"
-                                    Background="{StaticResource AccentBrush}" Foreground="White" HorizontalAlignment="Left"/>
+                                    Background="{DynamicResource AccentBrush}" Foreground="White" HorizontalAlignment="Left"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
             </Grid>
 
-            <Border Grid.Row="3" Margin="0,14,0,0" Background="#EEF1F7" CornerRadius="8" Padding="12,9">
-                <TextBlock x:Name="PageFooterText"
-                           Text="Select programs for standard, quick, or sequential batch uninstall. Force cleanup is limited to reviewed, exact-match candidates."
-                           FontSize="11" Foreground="#667187" TextWrapping="Wrap"/>
+            <Border Grid.Row="3" Margin="0,14,0,0" Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="12,9">
+               <Grid>
+                   <Grid.RowDefinitions>
+                       <RowDefinition Height="Auto"/>
+                       <RowDefinition Height="Auto"/>
+                   </Grid.RowDefinitions>
+                   <TextBlock x:Name="PageFooterText"
+                              Text="Select programs for standard, quick, or sequential batch uninstall. Force cleanup is limited to reviewed, exact-match candidates."
+                              FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                   <ProgressBar x:Name="OperationProgressBar" Grid.Row="1" Height="4" Margin="0,7,0,0"
+                                Minimum="0" Maximum="100" Visibility="Collapsed"/>
+               </Grid>
             </Border>
         </Grid>
     </Grid>

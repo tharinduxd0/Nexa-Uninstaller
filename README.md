@@ -1,6 +1,6 @@
 # Nexa Uninstaller
 
-**Version 0.2.2 — preview release**
+**Version 0.3.0 — preview release**
 
 Nexa Uninstaller is an open-source Windows software manager and uninstaller built with .NET 8 and WPF. It helps you discover registered desktop apps, run their uninstallers, review supported leftover candidates, and manage registry backups.
 
@@ -13,7 +13,7 @@ Nexa is an early preview, and several planned capabilities are not implemented y
 | Requirement area | Status | Implemented behavior and remaining gaps |
 |---|---|---|
 | Application discovery (FR-APP) | Complete | Reads per-user and machine uninstall registrations in 32-bit and 64-bit registry views; shows name, publisher, version, date, estimated size, install location, and uninstall command; displays the registered application icon when available and initials otherwise; filters system components; searches, refreshes, sorts by column, opens install folders, exports CSV, and opens the selected uninstall registration in Registry Editor. |
-| Main UI (FR-UI) | Partial | Goal-grouped navigation, program details, search, sort, multi-select, a row context menu, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup settings, an advanced-tools status page, a structured GitHub bug report form with consent-gated app/system prefills, confirmations, scan status, and error dialogs are present. Theme customization, printing, general settings import/export, and comprehensive progress reporting are not implemented. |
+| Main UI (FR-UI) | Complete | Includes goal-grouped navigation, program details, search, sort, multi-select, context actions, double-click uninstall, Ctrl+F/F5/Delete shortcuts, cleanup and appearance settings, a structured privacy-disclosed GitHub bug report form, confirmations, and error dialogs. Users can switch between light and dark themes, choose from six accent colors, print the current installed-program or history view, and import/export validated JSON settings. An operation progress bar and status text report inventory refresh, uninstall batches, scans, and per-item cleanup progress. |
 | Standard uninstall (FR-UN) | Partial | Runs the registered interactive uninstall command after confirmation, waits for its process, reports common cancel/reboot exit codes, prevents a second click while it runs, and records results. It cannot reliably identify every vendor's cancellation/partial-failure semantics, uninstall across accounts, or detect all reboot requirements. |
 | Quick and batch uninstall | Partial | Quick mode uses only a registered `QuietUninstallString` after a warning and confirmation. Batch mode runs selected registered uninstallers sequentially, continues after individual launch failures, and summarizes outcomes. Batch leftover review remains a per-application action. |
 | Leftover scanning and cleanup (FR-SCAN) | Partial | By default, exact-name folders in common application-data locations and direct exact-name `Software` registry keys are shown for review after a successful uninstaller exit and disappearance from the inventory. Items start unchecked; selected folders go to the Recycle Bin and selected registry keys are backed up before removal. An explicit opt-in can automatically process these same limited candidates. Safe/Moderate/Advanced modes, broad file-level scanning, cross-account scanning, and ownership/dependency analysis are not implemented. |
@@ -76,9 +76,9 @@ The following checklist records the requested product scope and its current Nexa
 | 36 | Terminate Windows Apps | Not implemented |
 | 37 | Command-line uninstall operations | Not implemented |
 | 38 | Custom tools in Windows Tools | Not implemented |
-| 39 | Dark mode | Partial — fixed dark styling; no theme switch |
-| 40 | UI color customization | Not implemented |
-| 41 | Settings export/import | Not implemented |
+| 39 | Dark mode | Complete — light/dark themes can be selected and persist across launches |
+| 40 | UI color customization | Complete — six accent colors can be selected and persist across launches |
+| 41 | Settings export/import | Complete — validated JSON imports/exports include appearance and cleanup preferences; imported automatic cleanup is explicitly confirmed |
 | 42 | Uninstall history | Partial — local history stores up to 100 records |
 | 43 | Silent automatic updates | Not implemented |
 | 44 | Long-path support | Not implemented or verified |
@@ -101,14 +101,14 @@ The earlier requirements matrix remains the implementation conformance statement
 | Performance and responsiveness | Leftover scanning and cleanup run off the UI thread. Discovery still runs synchronously. Startup/discovery/scan targets have not been benchmarked; cancellation, bounded concurrency, memory/CPU measurements, and large-inventory tests are outstanding. |
 | Reliability and diagnostics | Individual scan/delete errors are reported. The app has no general diagnostic log, crash recovery system, or complete error-code catalog. |
 | Accessibility and usability | Uses standard WPF controls, readable labels, review-before-delete, and explicit confirmation. Keyboard/screen-reader behavior has not had a dedicated audit. |
-| Maintainability and tests | Discovery, cleanup, backup, uninstall, history, and settings are separate services. A no-third-party-package smoke-test project checks discovery ordering, quiet-command selection, settings persistence, forced-cleanup candidate guards, folder safety boundaries, and registry backup/delete/restore round-trips. Broader automated acceptance and compatibility tests are not included. |
+| Maintainability and tests | Discovery, cleanup, backup, uninstall, history, and settings are separate services. A no-third-party-package smoke-test project checks discovery ordering, quiet-command selection, settings persistence, validated settings import/export and legacy defaults, forced-cleanup candidate guards, folder safety boundaries, and registry backup/delete/restore round-trips. Broader automated acceptance and compatibility tests are not included. |
 | Security and remote services | Commands are launched without a command shell; registry utilities receive separated arguments. The app stores no GitHub credentials and does not submit issues automatically; report details are sent to GitHub only after the user chooses to open the form, and the issue is public if submitted. No downloaded data, licensing, or update payloads are handled. Code signing and executable-publisher validation are not implemented. |
 
 The functional matrix and capability checklist describe the current conformance status. Partial or unimplemented capabilities should not be treated as passing requirements.
 
 ## UI design
 
-The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup settings, an advanced-tools availability page, a privacy-disclosed structured GitHub bug report form, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
+The current UI uses goal-grouped navigation, a searchable/sortable multi-select application table, a persistent selected-program details panel, standard/quick/batch uninstall actions, limited forced cleanup, opt-in automatic cleanup, an advanced-tools availability page, a privacy-disclosed structured GitHub bug report form, appearance and settings transfer, printable inventory/history views, operation progress reporting, contextual actions, keyboard shortcuts, and separate review/recovery dialogs. It uses native WPF controls and Windows rendering; OpenGL is intentionally not used because this application is a data-heavy desktop utility, not a 3D or custom-canvas application.
 
 ## Contributing
 
